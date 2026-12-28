@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="it" data-tema="scuro">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file:; style-src file: 'unsafe-inline'">
+<title>Cruscotto PC</title>
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header>
+  <div class="marchio"><b>CRUSCOTTO PC</b><span id="orologio"></span></div>
+  <div class="stato"><b id="statoTitolo">Lettura in corso…</b><span id="statoTesto"></span></div>
+  <dl id="numeri"></dl>
+  <div class="comandi"><label class="scegli">PC<select id="scelta"></select></label><button id="bPc">Gestisci PC</button><button id="bAvv">Avvisi</button><button id="bPausa">Pausa</button><button id="bTema">Tema</button><button id="bImp">Impostazioni</button></div>
+</header>
+<div id="banda" role="alert"></div>
+<div id="tutti" hidden></div>
+<main>
+  <section class="p1"><h2><i>01</i>Mappa dei processi<em id="nMappa"></em></h2>
+    <div class="corpo"><canvas id="mappa"></canvas><canvas id="impulsi"></canvas><div id="legenda"></div>
+    <p class="nota">Cerchio = processo · grandezza = RAM · linea = chi l'ha avviato · impulso = sta usando la CPU</p></div></section>
+  <section class="p2"><h2><i>02</i>Flusso dei dati<em>adesso</em></h2>
+    <div class="corpo col"><canvas id="flusso"></canvas><div class="riquadro" id="scheda"></div></div></section>
+  <section class="p3"><h2><i>03</i>Chi consuma di più<em class="scelta"><button data-ord="cpu" class="si">CPU</button><button data-ord="ram">RAM</button></em></h2>
+    <div class="corpo riga"><div class="riquadro" id="classifica"></div><div id="dischi"></div></div></section>
+  <section class="p4"><h2><i>04</i>Andamento<em id="finestraTempo"></em></h2>
+    <div class="corpo riga"><div class="riquadro graf"><div class="leg" id="legA"></div><canvas id="gA"></canvas></div><div class="riquadro graf"><div class="leg" id="legB"></div><canvas id="gB"></canvas></div></div></section>
+  <section class="p5"><h2><i>05</i>Temperatura CPU<em id="tCrit"></em></h2><div class="corpo"><canvas id="gauge"></canvas></div></section>
+  <section class="p6"><h2><i>06</i>Processore e memoria<em id="mhz"></em></h2><div class="corpo" id="nuclei"></div></section>
+  <section class="p7"><h2><i>07</i>Registro<em id="nReg"></em></h2><div class="corpo col"><div id="spie"></div><div class="riquadro" id="registro"></div></div></section>
+</main>
+<div id="sugg" hidden></div>
+<dialog id="imp"><form method="dialog">
+  <h3>Impostazioni</h3>
+  <label>Aggiorna ogni (secondi)<input type="number" name="intervallo" min="1" max="30" required></label>
+  <label>Fluidità animazioni (0 = ferme)<input type="number" name="fluidita" min="0" max="60" required></label>
+  <h4>Soglie di avviso</h4>
+  <label>CPU (%)<input type="number" name="cpu" min="10" max="100" required></label>
+  <label>RAM (%)<input type="number" name="ram" min="10" max="100" required></label>
+  <label>Temperatura CPU (°C)<input type="number" name="temp" min="30" max="110" required></label>
+  <label>Disco occupato (%)<input type="number" name="disco" min="10" max="100" required></label>
+  <label>Memoria di scambio (%)<input type="number" name="swap" min="10" max="100" required></label>
+  <h4>Anomalie</h4>
+  <label>Processo sempre oltre (% di un core)<input type="number" name="processo" min="10" max="1600" required></label>
+  <label>… per almeno (minuti)<input type="number" name="minuti" min="1" max="120" required></label>
+  <label>Invio continuo in rete oltre (MB/s)<input type="number" name="invio" min="1" max="1000" required></label>
+  <h4>Comportamento</h4>
+  <label>Notifica sul desktop oltre soglia<input type="checkbox" name="notifiche"></label>
+  <label>Suono all'avviso<input type="checkbox" name="suono"></label>
+  <label>Mostra i processi del nucleo Linux<input type="checkbox" name="nucleo"></label>
+  <label>Apri all'accesso al PC<input type="checkbox" name="avvio"></label>
+  <div class="fondo"><button type="button" id="bAnnulla">Annulla</button><button class="pieno">Salva</button></div>
+</form></dialog>
+<dialog id="davv"><form method="dialog">
+  <h3>Avvisi</h3><div id="elencoAvvisi"></div>
+  <div class="fondo"><button type="button" id="bVisti">Segna tutti come visti</button><button class="pieno">Chiudi</button></div>
+</form></dialog>
+<dialog id="dpc"><form method="dialog">
+  <h3>PC controllati</h3>
+  <p class="aiuto">Questo PC c'è sempre. Gli altri si leggono via SSH, in sola lettura e con chiave: se la chiave non è ancora sul PC, il cruscotto indica il comando da eseguire.</p>
+  <div id="righe"></div>
+  <button type="button" id="bAggiungi">Aggiungi un PC</button>
+  <p class="aiuto">«Processi» mostra che cosa sta facendo chi usa quel PC: attivalo solo sui tuoi, o con il suo accordo.</p>
+  <div class="fondo"><button type="button" id="bAnnullaPc">Annulla</button><button class="pieno">Salva</button></div>
+</form></dialog>
+<script src="cruscotto.js"></script>
+</body></html>
