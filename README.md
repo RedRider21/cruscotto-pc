@@ -40,8 +40,23 @@ L'app controlla dal telefono i PC e i server Linux, via SSH e in sola lettura. I
 - **Chiave:** nasce nel portachiavi di Android e la parte segreta non può uscirne. Se si perde il telefono, togliere da `~/.ssh/authorized_keys` di ogni PC la riga che finisce con `cruscotto-pc-telefono`.
 - **Sola lettura:** è l'app a non modificare nulla. La chiave però permette di eseguire comandi con quell'utente: per i server conviene un utente apposito, senza privilegi.
 - **Blocco:** l'app si apre con impronta o PIN del telefono, e lo richiede dopo un minuto fuori dall'app. Si toglie dalle Impostazioni.
-- **Batteria:** i collegamenti si chiudono quando l'app non è visibile, quindi **ad app chiusa non arrivano avvisi**.
-- **Non c'è ancora:** mappa dei processi, stato del telefono stesso.
+- **Batteria:** i collegamenti dal vivo si chiudono quando l'app non è visibile.
+- **Mappa dei processi:** compare se per quel PC è attiva la casella «Processi». Si anima solo quando è sullo schermo; **Ingrandisci** la porta a tutto schermo.
+- **Non c'è ancora:** stato del telefono stesso.
+
+### Avvisi ad app chiusa
+
+Si attivano con il pulsante **Attiva** sopra l'elenco dei PC, oppure da **Impostazioni**: ogni 10, 15, 30 o 60 minuti. Android chiede due permessi: notifiche ed esclusione dal risparmio energetico.
+
+A ogni controllo il telefono si collega, prende tre letture e si scollega: pochi secondi per PC. Resta visibile una notifica silenziosa con l'esito dell'ultimo controllo, obbligatoria per Android.
+
+- **Che cosa controlla:** CPU, RAM, temperatura, disco e memoria di scambio con le stesse soglie dell'app; disco in sola lettura, servizi in errore, riavvii, identità cambiata, PC che non risponde.
+- **Che cosa no:** singoli processi, invio continuo in rete e disco che si riempie in fretta, che richiedono l'app aperta.
+- **Una volta sola:** ogni problema avvisa quando comincia; quando rientra, la notifica si aggiorna senza suono. Tutti restano nell'elenco **Avvisi**.
+- **PC che si spengono:** in **Gestisci PC** togliere «Sempre acceso», altrimenti ogni spegnimento genera un avviso.
+- **Telefono fuori rete o VPN spenta:** senza rete il controllo si salta. Se non risponde nessun PC arriva un solo avviso. Con Tailscale, la VPN deve restare accesa.
+- **Ritardi:** l'intervallo è indicativo. Con il telefono fermo Android rinvia i controlli per risparmiare batteria: quelli «ogni 10 minuti» possono arrivare dopo 17. Alcune marche (Samsung, Xiaomi…) chiudono le app in sottofondo: escluderla anche dalle loro impostazioni della batteria.
+- **Blocco:** il controllo funziona anche con l'app bloccata, perché usa la chiave senza chiedere il PIN. A schermo bloccato la notifica può nascondere i dettagli, secondo le impostazioni del telefono.
 
 ## Avvisi
 
@@ -56,7 +71,7 @@ Compaiono nella finestra, come notifica del desktop e, se attivato, con un suono
 | Servizio di sistema in errore | Quando se ne aggiunge uno; quelli già in errore vanno solo nel registro |
 | Disco di sistema in sola lettura, PC riavviato, PC non più collegato | Subito |
 
-Gli avvisi funzionano mentre il cruscotto è aperto, anche ridotto a icona, e l'elenco si azzera alla chiusura. Non è un antivirus.
+Sul PC gli avvisi funzionano mentre il cruscotto è aperto, anche ridotto a icona, e l'elenco si azzera alla chiusura. Non è un antivirus.
 
 ## Riquadri
 
@@ -95,5 +110,6 @@ Per consumare meno: fluidità 0 e lettura ogni 5 secondi.
     python3 -W ignore prova_rete.py     # PC remoti, con un sostituto di ssh
     python3 -W ignore prova_avvisi.py   # anomalie simulate
     python3 android/prova_android.py    # app su un emulatore, con un vero server SSH (leggere le note nel file)
+    python3 android/prova_guardia.py    # avvisi ad app chiusa, stesso emulatore
 
 Le prove usano impostazioni a parte e non toccano quelle vere.

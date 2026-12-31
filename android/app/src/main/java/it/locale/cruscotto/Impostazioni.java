@@ -27,6 +27,8 @@ final class Impostazioni {
             int v = d.optInt((String) n[0], (int) n[1]);
             e.put((String) n[0], Math.max((int) n[2], Math.min((int) n[3], v)));
         }
+        int g = d.optInt("guardia", 0);  // minuti fra i controlli ad app chiusa, 0 = spenti
+        e.put("guardia", g == 10 || g == 15 || g == 30 || g == 60 ? g : 0);
         JSONArray pc = new JSONArray(), dati = d.optJSONArray("pc");
         Set<String> visti = new HashSet<>();
         for (int i = 0; dati != null && i < dati.length(); i++) {
@@ -45,6 +47,7 @@ final class Impostazioni {
         if (nome.isEmpty()) nome = indirizzo;
         return new JSONObject().put("id", indirizzo + "#" + (propria ? porta : ""))
             .put("nome", nome.substring(0, Math.min(40, nome.length()))).put("indirizzo", indirizzo)
-            .put("porta", propria ? porta : JSONObject.NULL).put("processi", v.optBoolean("processi", false));
+            .put("porta", propria ? porta : JSONObject.NULL).put("processi", v.optBoolean("processi", false))
+            .put("acceso", v.optBoolean("acceso", true));
     }
 }

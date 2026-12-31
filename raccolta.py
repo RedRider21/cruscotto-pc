@@ -1,7 +1,8 @@
 """Raccolta dei dati di un PC Linux: sola lettura, nessun privilegio, solo libreria standard.
 
 Lo stesso file viene inviato via SSH ai PC remoti e lì eseguito in memoria (vedi agente()):
-per questo non deve dipendere da altri file né da pacchetti da installare."""
+per questo non deve dipendere da altri file né da pacchetti da installare, e deve
+funzionare anche con Python 3.5 (Raspbian 9): niente f-string."""
 import glob
 import json
 import os
@@ -169,7 +170,7 @@ class Raccolta:
         dt = max(ora - self.ora_proc, 0.001)
         for pid in filter(str.isdigit, os.listdir("/proc")):
             try:
-                with open(f"/proc/{pid}/stat", errors="replace") as f:
+                with open("/proc/%s/stat" % pid, errors="replace") as f:
                     testo = f.read()
             except OSError:
                 continue  # finito nel frattempo
@@ -196,7 +197,7 @@ class Raccolta:
         """Il kernel tronca i nomi a 15 caratteri: si completano dalla riga di comando."""
         if len(corto) >= 15:
             try:
-                with open(f"/proc/{pid}/cmdline", errors="replace") as f:
+                with open("/proc/%s/cmdline" % pid, errors="replace") as f:
                     lungo = os.path.basename(f.read().split("\0")[0])
                 if lungo.startswith(corto):
                     return lungo

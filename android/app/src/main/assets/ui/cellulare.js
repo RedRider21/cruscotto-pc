@@ -3,8 +3,19 @@
 let nato = Infinity; const impronte = new Map();
 requestAnimationFrame(() => requestAnimationFrame(t => { nato = t; if (sbloccato) sblocco('ok'); }));  // la schermata iniziale si conta da quando si vede
 
-/* Prima versione senza mappa dei processi: consuma batteria e chiede spazio. */
-aggiornaMappa = disegnaMappa = disegnaImpulsi = forze = assesta = () => {};
+/* ---- mappa dei processi: si disegna solo quando è sullo schermo, per non consumare batteria ---- */
+let mappaVisibile = false;
+const riquadroMappa = document.querySelector('.p1'), mappaBase = disegnaMappa, impulsiBase = disegnaImpulsi, sottoBase = sotto;
+disegnaMappa = () => { if (mappaVisibile && D && D.processi) mappaBase(); };
+disegnaImpulsi = t => { if (mappaVisibile && D && D.processi) impulsiBase(t); };
+new IntersectionObserver(v => { mappaVisibile = v[v.length - 1].isIntersecting; ridisegna(); }).observe($('mappa'));
+/* Il dito è meno preciso del mouse: se non c'è un cerchio proprio sotto, vale il più vicino. */
+sotto = ev => { const n = sottoBase(ev); if (n) return n; const q = $('mappa').getBoundingClientRect(); let m = null, md = 24; for (const k of nodi.values()) { const d = Math.hypot(k.x - ev.clientX + q.left, k.y - ev.clientY + q.top) - k.r; if (d < md) { md = d; m = k; } } return m; };
+function ingrandisci(si) { riquadroMappa.classList.toggle('grande', si); bGrande.textContent = si ? 'Riduci' : 'Ingrandisci'; document.body.classList.toggle('fermo', si); sugg(); energia = 1; ridisegna(); if (!si) riquadroMappa.scrollIntoView(); }
+const bGrande = el('button', '', 'Ingrandisci'); bGrande.onclick = () => ingrandisci(!riquadroMappa.classList.contains('grande')); riquadroMappa.querySelector('h2').append(bGrande);
+const tuttoBase = tutto;
+tutto = () => { riquadroMappa.classList.toggle('senza', !D.processi); bGrande.hidden = !D.processi; tuttoBase(); };
+riquadroMappa.querySelector('.corpo').append(el('p', 'aiuto avvisoMappa', 'Per vedere la mappa attiva «Processi» per questo PC, da «Gestisci PC».'));
 
 /* ---- schermata iniziale e sblocco ---- */
 let sbloccato = false;
@@ -67,21 +78,44 @@ schede = () => {
 const apriBase = apri;
 apri = id => { apriBase(id); document.documentElement.dataset.vista = id === 'tutti' ? 'tutti' : 'uno'; scrollTo(0, 0); };
 const schedaBase = scheda;
-scheda = () => { schedaBase(); if (D.processi && scelto == null) $('scheda').textContent = 'Tocca un processo nella classifica per vederne i dettagli.'; };
+scheda = () => { schedaBase(); if (D.processi && scelto == null) $('scheda').textContent = 'Tocca un processo, nella mappa o nella classifica, per vederne i dettagli.'; };
 const scegliBase = scegli;
 scegli = pid => { scegliBase(pid); if (pid != null) document.querySelector('.p2').scrollIntoView({behavior: 'smooth'}); };
+$('mappa').onclick = ev => { const n = sotto(ev); scegliBase(n ? n.p.pid : null); };  // dalla mappa si resta sulla mappa
 /* Il tasto Indietro chiude la finestra aperta, poi torna all'elenco, poi esce. */
-window.indietro = () => { const d = document.querySelector('dialog[open]'); if (d) { d.close(); return true; } if (!sbloccato || vista === 'tutti' || vista == null) return false; apri('tutti'); return true; };
+window.indietro = () => { const d = document.querySelector('dialog[open]'); if (d) { d.close(); return true; } if (riquadroMappa.classList.contains('grande')) { ingrandisci(false); return true; } if (!sbloccato || vista === 'tutti' || vista == null) return false; apri('tutti'); return true; };
 
 /* ---- comandi e impostazioni ---- */
 const comandi = document.querySelector('.comandi'); comandi.prepend(Object.assign(bottone('‹ Tutti i PC', () => apri('tutti')), {id: 'bIndietro'}));
 comandi.append(Object.assign(bottone('Chiave', () => manda('chiave')), {id: 'bChiave'}));
 for (const n of ['notifiche', 'nucleo', 'avvio']) F.elements[n].closest('label').remove();
 { const l = el('label', '', 'Sblocco con impronta o PIN del telefono'), i = el('input'); i.type = 'checkbox'; i.name = 'blocco'; l.append(i); F.elements.suono.closest('label').after(l); }
+/* ---- avvisi ad app chiusa ---- */
+{
+  const l = el('label', '', 'Controlla i PC'), m = el('select'); m.name = 'guardia';
+  for (const [v, t] of [[0, 'Spento'], [10, 'Ogni 10 minuti'], [15, 'Ogni 15 minuti'], [30, 'Ogni 30 minuti'], [60, 'Ogni ora']]) { const o = el('option', '', t); o.value = v; m.append(o); }
+  l.append(m); F.querySelector('h4:last-of-type').before(el('h4', '', 'Avvisi ad app chiusa'), l, el('p', 'aiuto', 'Più è frequente, più consuma batteria. Usa le soglie qui sopra; i processi si controllano solo ad app aperta.'));
+}
+const guardiaTesto = el('span'), guardiaBottone = bottone('', () => { if (!imp.guardia) { const n = {...imp, guardia: 15}; impostazioni(n); manda('salva', n); } manda('permessi'); }), guardia = el('div', 'guardia');
+guardia.append(guardiaTesto, guardiaBottone); $('tutti').before(guardia);
+const impostazioniBase = impostazioni;
+window.impostazioni = c => {
+  impostazioniBase(c); const manca = !c.guardia ? '' : !c.notifichePermesse ? '⚠ Android blocca le notifiche: gli avvisi non arrivano.' : !c.batteriaLibera ? '⚠ Android può diradare i controlli per risparmiare batteria.' : '';
+  guardia.hidden = !c.pc.length; guardia.classList.toggle('manca', !!manca);
+  guardiaTesto.textContent = !c.guardia ? 'Avvisi ad app chiusa: spenti' : manca || `Avvisi ad app chiusa: ogni ${c.guardia} minuti` + (c.ultimoControllo ? ` · ultimo alle ${new Date(c.ultimoControllo).toLocaleTimeString('it-IT', {hour: '2-digit', minute: '2-digit'})}` : '');
+  guardiaBottone.textContent = c.guardia ? 'Risolvi' : 'Attiva'; guardiaBottone.hidden = !!c.guardia && !manca;
+};
+/* Lo stato attuale lo dicono i dati dal vivo: qui questi avvisi sono solo storia. */
+window.avvisiArrivati = (a, apriElenco) => {
+  avvisi = avvisi.filter(x => !x.fuori).concat(a.map(x => ({...x, fuori: true, visto: true, fine: x.fine || x.t}))).sort((x, y) => y.t - x.t); mostraAvvisi();
+  if (apriElenco) { document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('davv').showModal(); }
+};
 $('dpc').querySelector('.aiuto').textContent = 'PC e server Linux, letti via SSH in sola lettura. Prima autorizza il telefono: pulsante «Chiave».';
 const rigaBase = rigaPc;
-rigaPc = p => { const r = rigaBase(p), a = r.querySelector('[data-k=indirizzo]'); a.pattern = '[A-Za-z0-9_][A-Za-z0-9._\\-]*@[A-Za-z0-9][A-Za-z0-9.:_\\-]*'; a.autocapitalize = 'off'; a.autocomplete = 'off'; a.spellcheck = false; a.inputMode = 'email'; r.querySelector('[data-k=porta]').placeholder = 'Porta (22)'; return r; };
+rigaPc = p => { const r = rigaBase(p), a = r.querySelector('[data-k=indirizzo]'); a.pattern = '[A-Za-z0-9_][A-Za-z0-9._\\-]*@[A-Za-z0-9][A-Za-z0-9.:_\\-]*'; a.autocapitalize = 'off'; a.autocomplete = 'off'; a.spellcheck = false; a.inputMode = 'email'; r.querySelector('[data-k=porta]').placeholder = 'Porta (22)';
+  const l = el('label', 'acceso', 'Sempre acceso: avvisa se non risponde'), i = el('input'); i.type = 'checkbox'; i.dataset.k = 'acceso'; i.checked = !p || p.acceso !== false; l.prepend(i); r.querySelector('button').before(l); return r; };
 $('bPc').onclick = () => { $('righe').replaceChildren(); imp.pc.forEach(p => rigaPc(p)); errorePc.textContent = ''; $('dpc').showModal(); };
+$('dpc').querySelector('form').onsubmit = () => { const v = (r, k) => r.querySelector(`[data-k=${k}]`); manda('salva', {...imp, pc: [...$('righe').children].map(r => ({nome: v(r, 'nome').value, indirizzo: v(r, 'indirizzo').value, porta: Number(v(r, 'porta').value) || null, processi: v(r, 'processi').checked, acceso: v(r, 'acceso').checked}))}); };
 /* La WebView non mostra i messaggi dei campi sbagliati: li scriviamo noi. */
 const errorePc = el('p', 'attenzione'); $('dpc').querySelector('.fondo').before(errorePc);
 $('dpc').addEventListener('invalid', e => { errorePc.textContent = e.target.dataset.k === 'porta' ? 'La porta va da 1 a 65535.' : 'Scrivi l\'indirizzo come utente@indirizzo, per esempio mario@192.168.1.20'; }, true);

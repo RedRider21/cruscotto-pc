@@ -1,21 +1,28 @@
 package it.locale.cruscotto;
 
 import android.app.Activity;
+import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.KeyguardManager;
+import android.app.NotificationManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Insets;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
+import android.os.PowerManager;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -28,10 +35,6 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -45,20 +48,18 @@ public class Principale extends Activity implements Remoto.Padrone {
     private WebView vista;
     private SharedPreferences archivio;
     private JSONObject config;
-    private Chiave chiave;
-    private byte[] programma;
+    private Risorse risorse;
     private final Map<String, Remoto> remoti = new HashMap<>();
-    private boolean pronta, visibile, sbloccata, richiesta, pausa;
+    private boolean pronta, visibile, sbloccata, richiesta, pausa, mostraAvvisi;
     private long uscita;
 
     @Override protected void onCreate(Bundle stato) {
         super.onCreate(stato);
-        archivio = getSharedPreferences("cruscotto", MODE_PRIVATE);
-        try {
-            config = Impostazioni.pulisci(new JSONObject(archivio.getString("config", "{}")));
-        } catch (JSONException e) {
-            throw new IllegalStateException(e);
-        }
+        risorse = Risorse.di(this);
+        archivio = risorse.archivio;
+        config = risorse.config();
+        mostraAvvisi = getIntent().getBooleanExtra("avvisi", false);
+        Guardia.allinea(this);
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false);
         vista = new WebView(this);
@@ -107,13 +108,20 @@ public class Principale extends Activity implements Remoto.Padrone {
         super.onStart();
         visibile = true;
         vista.onResume();
+        if (pronta) mandaConfig();  // permessi e ultimo controllo possono essere cambiati
         if (sbloccata && config.optBoolean("blocco") && SystemClock.elapsedRealtime() - uscita > TOLLERANZA) sbloccata = false;
         aggiorna();
     }
 
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        mostraAvvisi = i.getBooleanExtra("avvisi", false);
+        if (visibile && sbloccata) mandaRegistro();
+    }
+
     @Override protected void onStop() {
         super.onStop();
-        visibile = false;
+        visibile = Guardia.appInUso = false;
         uscita = SystemClock.elapsedRealtime();
         fermaTutti();
         vista.onPause();
@@ -141,8 +149,10 @@ public class Principale extends Activity implements Remoto.Padrone {
             return;
         }
         sbloccata = true;
+        Guardia.appInUso = true;
         chiama("sblocco('ok')");
         allinea();
+        mandaRegistro();
     }
 
     @SuppressWarnings("deprecation")
@@ -194,7 +204,7 @@ public class Principale extends Activity implements Remoto.Padrone {
             }
         }
         for (Map.Entry<String, JSONObject> v : voluti.entrySet())
-            if (!remoti.containsKey(v.getKey())) remoti.put(v.getKey(), new Remoto(v.getValue(), this));
+            if (!remoti.containsKey(v.getKey())) remoti.put(v.getKey(), new Remoto(v.getValue(), risorse, this));
     }
 
     private void fermaTutti() {
@@ -210,43 +220,58 @@ public class Principale extends Activity implements Remoto.Padrone {
         runOnUiThread(() -> { if (!isDestroyed()) vista.evaluateJavascript(codice, null); });
     }
 
-    @Override public Impronte impronte(String host, int porta) { return new Impronte(archivio, host, porta); }
-
-    @Override public synchronized Chiave chiave() throws Exception {
-        if (chiave == null) chiave = new Chiave();
-        return chiave;
-    }
-
-    @Override public synchronized byte[] programma() throws IOException {
-        if (programma == null) {
-            ByteArrayOutputStream o = new ByteArrayOutputStream();
-            try (InputStream f = getAssets().open("raccolta.py")) {
-                byte[] b = new byte[16384];
-                for (int n; (n = f.read(b)) >= 0; ) o.write(b, 0, n);
-            }
-            o.write("\nagente()\n".getBytes(StandardCharsets.UTF_8));
-            programma = o.toByteArray();
-        }
-        return programma;
-    }
-
     @Override public JSONObject statoIniziale(JSONObject pc) throws JSONException {
         return new JSONObject().put("intervallo", config.getInt("intervallo")).put("pausa", pausa).put("processi", pc.getBoolean("processi"));
     }
 
     // ---- messaggi dalla pagina ----
 
-    private void mandaConfig() throws JSONException {
-        invia("impostazioni", new JSONObject(config.toString()).put("senzaLocale", true).put("protetto", telefonoProtetto()));
+    private void mandaConfig() {
+        try {
+            invia("impostazioni", new JSONObject(config.toString()).put("senzaLocale", true).put("protetto", telefonoProtetto())
+                .put("notifichePermesse", getSystemService(NotificationManager.class).areNotificationsEnabled())
+                .put("batteriaLibera", getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName()))
+                .put("ultimoControllo", archivio.getLong("ultimo", 0)));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Gli avvisi arrivati ad app chiusa entrano nell'elenco «Avvisi». */
+    private void mandaRegistro() {
+        chiama("avvisiArrivati(" + archivio.getString("registro", "[]") + "," + mostraAvvisi + ")");
+        mostraAvvisi = false;
+    }
+
+    @SuppressLint("BatteryLife")  // l'app non passa dal Play Store, e senza questa esclusione i controlli si diradano
+    private void chiediPermessi() {
+        if (!getSystemService(NotificationManager.class).areNotificationsEnabled()) {
+            if (Build.VERSION.SDK_INT >= 33 && !archivio.getBoolean("chieste", false)) {
+                archivio.edit().putBoolean("chieste", true).apply();
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+            } else {
+                startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+            }
+        } else if (!getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) {
+            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int codice, String[] nomi, int[] esiti) {
+        super.onRequestPermissionsResult(codice, nomi, esiti);
+        mandaConfig();
+        if (esiti.length > 0 && esiti[0] == PackageManager.PERMISSION_GRANTED) chiediPermessi();  // poi la batteria
     }
 
     private void salva(JSONObject dati) throws JSONException {
         Set<String> prima = nomiImpronte(config);
+        int guardia = config.getInt("guardia");
         config = Impostazioni.pulisci(dati);
         prima.removeAll(nomiImpronte(config));
         SharedPreferences.Editor e = archivio.edit().putString("config", config.toString());
         for (String n : prima) e.remove(n);  // PC tolto: si dimentica anche la sua identità
         e.apply();
+        if (config.getInt("guardia") != guardia) Guardia.allinea(this);
         allinea();
         aTutti(new JSONObject().put("intervallo", config.getInt("intervallo")));
         mandaConfig();
@@ -296,7 +321,10 @@ public class Principale extends Activity implements Remoto.Padrone {
                 }
                 break;
             case "chiave":
-                invia("chiave", new JSONObject().put("riga", chiave().riga()));
+                invia("chiave", new JSONObject().put("riga", risorse.chiave().riga()));
+                break;
+            case "permessi":
+                chiediPermessi();
                 break;
             case "copia":
                 getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Cruscotto PC", m.optString("dati")));

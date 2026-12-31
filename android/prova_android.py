@@ -104,20 +104,47 @@ class Pagina:
         return None
 
 
+SERVER = None  # il server di prova: si contano e si chiudono solo le sue sessioni, mai quelle vere di questo PC
+
+
+def discendenti():
+    """(pid, comando) dei processi nati dal server di prova."""
+    if not SERVER:
+        return []
+    righe = [r.split(None, 2) for r in subprocess.run(["ps", "-eo", "pid,ppid,args"], capture_output=True, text=True).stdout.splitlines()[1:]]
+    miei, esito, cresce = {str(SERVER.pid)}, [], True
+    while cresce:
+        cresce = False
+        for pid, padre, args in righe:
+            if padre in miei and pid not in miei:
+                miei.add(pid)
+                esito.append((int(pid), args))
+                cresce = True
+    return esito
+
+
 def server(conf="conf"):
-    p = subprocess.Popen([os.path.join(P, "sshd.sh"), conf], stderr=subprocess.DEVNULL, start_new_session=True)
+    global SERVER
+    SERVER = subprocess.Popen([os.path.join(P, "sshd.sh"), conf], stderr=subprocess.DEVNULL, start_new_session=True)
     time.sleep(.5)
-    return p
+    return SERVER
 
 
 def agenti():
-    return subprocess.run(["pgrep", "-fc", '"raccolta","exec"'], capture_output=True, text=True).stdout.strip()
+    return str(sum('python3 -c import sys;exec(' in a and "sh -c" not in a for _, a in discendenti()))
 
 
 def ferma(p):
-    os.killpg(p.pid, 15)
-    subprocess.run(["pkill", "-f", f"sshd: {UTENTE}@notty"], capture_output=True)  # le sessioni aperte sopravvivono al padre
+    global SERVER
+    sessioni = discendenti()  # sopravvivono al padre: si chiudono una per una
+    p.terminate()
+    for pid, _ in sessioni:
+        try:
+            os.kill(pid, 15)
+        except ProcessLookupError:
+            pass
     p.wait()
+    SERVER = None
 
 
 def apri_app():
@@ -175,6 +202,21 @@ async def main():
         await p.js(f"scegli({os.getpid()})")
         ok("dettaglio del processo", "prova_android" in str(await p.fino("info && info.comando")))
         ok("niente sbordi in larghezza", await p.js("document.documentElement.scrollWidth<=innerWidth"), await p.js("document.documentElement.scrollWidth+' '+innerWidth"))
+        await p.js("riquadroMappa.scrollIntoView();1")
+        ok("mappa dei processi disegnata", await p.fino("mappaVisibile && nodi.size>50 && [...$('mappa').getContext('2d').getImageData(0,0,$('mappa').width,$('mappa').height).data].filter((v,i)=>i%4===0&&v>150).length>500", 10), await p.js("mappaVisibile+' '+nodi.size"))
+        await asyncio.sleep(1)
+        foto("15-mappa")
+        x, y, r = json.loads(await p.js("(()=>{const q=$('mappa').getBoundingClientRect(),n=[...nodi.values()].sort((a,b)=>b.r-a.r)[0];window.atteso=n.p.pid;return JSON.stringify([(q.left+n.x)*devicePixelRatio,(q.top+n.y)*devicePixelRatio,devicePixelRatio])})()"))
+        sh(f"input tap {x:.0f} {y:.0f}")
+        ok("tocco sulla mappa: sceglie il processo", await p.fino("scelto===atteso", 6), await p.js("scelto+' '+atteso"))
+        await p.js("bGrande.click()")
+        await asyncio.sleep(1.5)
+        ok("mappa ingrandita a tutto schermo", await p.js("riquadroMappa.getBoundingClientRect().height>=innerHeight-1"))
+        foto("16-mappa-grande")
+        sh("input keyevent 4")
+        ok("Indietro la riduce", await p.fino("!riquadroMappa.classList.contains('grande') && vista!=='tutti'", 5))
+        await p.js("scrollTo(0,99999)")
+        ok("fuori dallo schermo non si anima", await p.fino("!mappaVisibile", 5))
         await p.js("scegli(null);scrollTo(0,0)")
         await asyncio.sleep(1)
         foto("7-pc-alto")
@@ -241,4 +283,5 @@ async def main():
     sys.exit(0 if all(esiti) else 1)
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())
