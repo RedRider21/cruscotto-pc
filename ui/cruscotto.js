@@ -286,10 +286,11 @@ window.statoPc = ({id, stato, testo}) => {
 window.nonSalvato = e => { $('statoTitolo').textContent = '⚠ Impostazioni non salvate'; $('statoTesto').textContent = e; };
 window.impostazioni = c => {
   const cambia = imp.intervallo && imp.intervallo !== c.intervallo; imp = c; document.documentElement.dataset.tema = c.tema; colori();
-  const elenco = [['locale', c.nomePc || 'Questo PC'], ...c.pc.map(p => [p.id, p.nome])], vecchi = new Map(pc); pc.clear();
+  const elenco = [...(c.senzaLocale ? [] : [['locale', c.nomePc || 'Questo PC']]), ...c.pc.map(p => [p.id, p.nome])], vecchi = new Map(pc); pc.clear();
   for (const [id, nome] of elenco) { const s = vecchi.get(id) || nuovoPc(nome, id); s.nome = nome; if (cambia) s.storia.splice(0, s.storia.length - 1); pc.set(id, s); }
-  $('scelta').replaceChildren(...(pc.size > 1 ? [['tutti', 'Tutti i PC']] : []).concat(elenco).map(([id, nome]) => { const o = el('option', '', nome); o.value = id; return o; }));
-  if (vista == null) apri(pc.size > 1 ? 'tutti' : 'locale'); else if (vista === 'tutti' ? pc.size < 2 : !pc.has(vista)) apri(pc.size > 1 ? 'tutti' : 'locale'); else mostra();
+  const insieme = c.senzaLocale || pc.size > 1;  // sul cellulare non c'è un PC «locale»
+  $('scelta').replaceChildren(...(insieme ? [['tutti', 'Tutti i PC']] : []).concat(elenco).map(([id, nome]) => { const o = el('option', '', nome); o.value = id; return o; }));
+  if (vista == null || (vista === 'tutti' ? !insieme : !pc.has(vista))) apri(insieme ? 'tutti' : 'locale'); else mostra();
   $('scelta').value = vista; mostraAvvisi();
 };
 

@@ -1,0 +1,9 @@
+<resources>
+  <style name="Base" parent="android:Theme.Material.NoActionBar">
+    <item name="android:windowFullscreen">true</item>
+    <item name="android:windowBackground">@color/fondo</item>
+    <item name="android:statusBarColor">@color/fondo</item>
+    <item name="android:navigationBarColor">@color/fondo</item>
+  </style>
+  <style name="Tema" parent="Base"/>
+</resources>
