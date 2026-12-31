@@ -66,6 +66,8 @@ attendi(7.5)
 ok("dati arrivati più volte", js("storia.length") >= 3, js("storia.length"))
 ok("processi nella mappa", js("nodi.size") > 20, js("nodi.size"))
 ok("RAM uguale a quella di sistema", abs(js("D.ram.perc") - psutil.virtual_memory().percent) < 3)
+ok("valori accanto alle percentuali", js("[...document.querySelectorAll('#spie small,#nuclei small')].filter(e=>/^[\\d.,]+( [KMGT]?B)? \\/ [\\d.,]+ [KMGT]?B$/.test(e.textContent)).length") >= 3, js("[...document.querySelectorAll('#spie small')].map(e=>e.textContent)"))
+ok("unità scritta una volta sola", js("[suTotale(5e9,16e9),suTotale(5e8,16e9)]") == ["4,7 / 14,9 GB", "477 MB / 14,9 GB"], js("[suTotale(5e9,16e9),suTotale(5e8,16e9)]"))
 v = {q["pid"]: q for q in js("D.processi")}
 io = psutil.Process()
 ok("processi coerenti con psutil", io.pid in v and abs(v[io.pid]["ram"] / io.memory_info().rss - 1) < .2 and v[io.pid]["padre"] == io.ppid() and abs(len(v) - len(psutil.pids())) < 15)

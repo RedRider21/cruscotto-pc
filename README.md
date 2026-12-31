@@ -12,9 +12,13 @@ Funziona tutto in locale: nessun server, nessuna porta aperta, nessun dato invia
 | Telefono Android 8 o successivo | Copiare `cruscotto-pc-VERSIONE.apk` sul telefono e aprirlo: vedi «Sul telefono» |
 | Windows, macOS, iPhone | Non supportati |
 
-La finestra usa GTK 4, o GTK 3 sui sistemi che non lo hanno. Con entrambi installati si sceglie da **Impostazioni → Grafica della finestra**: il cruscotto si riavvia da solo.
+La finestra usa GTK 4, o GTK 3 sui sistemi che non lo hanno. Il pacchetto installa, dove esistono, le librerie più nuove per entrambi (WebKitGTK 6.0 e 4.1). Con entrambi installati si sceglie da **Impostazioni → Grafica della finestra**: il cruscotto si riavvia da solo.
 
 Per togliere il pacchetto: `sudo apt remove cruscotto-pc`. `F11` mette e toglie lo schermo intero.
+
+### Se non si apre
+
+Quando manca qualcosa compare una finestra con il motivo e il comando per rimediare. Per vederlo nel terminale: `cruscotto-pc` (o `./avvia.sh`).
 
 ## Più PC
 
@@ -87,6 +91,8 @@ Sul PC gli avvisi funzionano mentre il cruscotto è aperto, anche ridotto a icon
 | 06 | Processore e memoria | Ogni CPU logica, RAM, swap |
 | 07 | Registro | Spie delle soglie, processi avviati e terminati, avvisi |
 
+Accanto alle percentuali di RAM, memoria di scambio e dischi c'è il valore, usato e totale; accanto a quella della CPU, la frequenza.
+
 ## Impostazioni
 
 Tutte dal pulsante **Impostazioni**: frequenza di lettura, fluidità, soglie, notifiche, processi del nucleo, apertura all'accesso.
@@ -96,6 +102,7 @@ Per consumare meno: fluidità 0 e lettura ogni 5 secondi. Con GTK 4 le animazion
 
 ## Limiti
 
+- Sui PC controllati serve Python 3.5 o più recente.
 - La CPU di ogni processo è in percentuale dell'intero PC, non di un solo core.
 - La RAM di un processo comprende le parti condivise: la somma supera quella realmente usata.
 - La rete conta solo le schede fisiche, per non contare due volte il traffico delle VPN.

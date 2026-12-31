@@ -53,11 +53,14 @@ def pulisci_pc(v):
     if not isinstance(v, dict):
         return None
     indirizzo, porta = str(v.get("indirizzo", "")).strip(), v.get("porta")
+    nome = str(v.get("nome") or "").strip()
+    if indirizzo and nome.startswith(indirizzo + "@"):  # campi scambiati: utente@indirizzo scritto nel nome
+        indirizzo = nome
     if not re.fullmatch(r"([A-Za-z0-9_][A-Za-z0-9._-]*@)?[A-Za-z0-9][A-Za-z0-9.:_-]*", indirizzo):
         return None
     if not isinstance(porta, int) or isinstance(porta, bool) or not 1 <= porta <= 65535:
         porta = None  # vale quella di ~/.ssh/config, o la 22
-    return {"id": f"{indirizzo}#{porta or ''}", "nome": str(v.get("nome") or indirizzo).strip()[:40],
+    return {"id": f"{indirizzo}#{porta or ''}", "nome": (nome or indirizzo)[:40],
             "indirizzo": indirizzo, "porta": porta, "processi": v.get("processi") is True}
 
 
@@ -92,8 +95,10 @@ def spiega(errore, pc):
     casi = [("REMOTE HOST IDENTIFICATION HAS CHANGED", "ATTENZIONE: l'identità del PC è cambiata. Non collegarti finché non sai perché"),
             ("Host key verification failed", f"PC mai visto prima: apri un terminale, esegui «{prova}» e conferma l'impronta"),
             ("Permission denied", f"Chiave SSH non accettata: esegui «{prova.replace('ssh ', 'ssh-copy-id ', 1)}»"),
-            ("Could not resolve", "Nome del PC non trovato in rete"),
+            ("Could not resolve", "Nome del PC non trovato in rete" if "@" in pc["indirizzo"] or "." in pc["indirizzo"] else
+             f"«{pc['indirizzo']}» non è un indirizzo: in Gestisci PC scrivi utente@indirizzo"),
             ("refused", "Il PC risponde, ma SSH non è attivo"),
+            ("SyntaxError", "Il Python di quel PC è troppo vecchio: serve almeno 3.5"),
             ("python3", "Sul PC manca Python 3")]
     for traccia, testo in casi:
         if traccia in errore:

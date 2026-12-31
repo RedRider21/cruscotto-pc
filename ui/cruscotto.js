@@ -4,6 +4,8 @@ const manda = (azione, dati) => webkit.messageHandlers.cruscotto.postMessage(JSO
 const el = (tag, classe, testo) => { const e = document.createElement(tag); if (classe) e.className = classe; if (testo != null) e.textContent = testo; return e; };
 const num = (n, d = 0) => n.toLocaleString('it-IT', {minimumFractionDigits: d, maximumFractionDigits: d});
 const byte = n => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1000 && i < 4) { n /= 1024; i++; } return num(n, i > 1 && n < 100 ? 1 : 0) + ' ' + u[i]; };
+/* «4,7 / 15,3 GB»: l'unità si scrive una volta sola quando è la stessa. */
+const suTotale = (a, b) => { const [x, y] = [byte(a), byte(b)], u = y.split(' ')[1]; return (x.endsWith(' ' + u) ? x.slice(0, -u.length - 1) : x) + ' / ' + y; };
 const ora = t => new Date(t * 1000).toLocaleTimeString('it-IT');
 const durata = s => { const g = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return g ? `${g}g ${h}h` : h ? `${h}h ${m}m` : `${m}m`; };
 
@@ -105,7 +107,7 @@ function disegnaFlusso(dt) {
   x.fillStyle = C.griglia; for (let i = 10; i < w; i += 18) for (let j = 10; j < h; j += 18) x.fillRect(i, j, 1, 1);
   const T = {
     rete: [.16, .22, 'Rete', `${D.rete.connessioni ?? '–'} connessioni`, 'c5'], cpu: [.5, .22, 'CPU', num(D.cpu.perc) + '%', 'c1'],
-    gpu: [.84, .22, 'Grafica', D.gpu && D.gpu.mhz != null ? D.gpu.mhz + ' MHz' : 'n.d.', 'c7'], ram: [.32, .78, 'RAM', byte(D.ram.usata), 'c3'], disco: [.74, .78, 'Disco', D.dischi[0] ? num(D.dischi[0].perc) + '% pieno' : 'n.d.', 'c2']};
+    gpu: [.84, .22, 'Grafica', D.gpu && D.gpu.mhz != null ? D.gpu.mhz + ' MHz' : 'n.d.', 'c7'], ram: [.32, .78, 'RAM', `${byte(D.ram.usata)} · ${num(D.ram.perc)}%`, 'c3'], disco: [.74, .78, 'Disco', D.dischi[0] ? `${byte(D.dischi[0].usato)} · ${num(D.dischi[0].perc)}%` : 'n.d.', 'c2']};
   const lim = (v, m) => Math.max(m / 2 + 3, Math.min(w - m / 2 - 3, v)), P = k => [lim(T[k][0] * w, bw), T[k][1] * h];
   const linea = (a, b, dx, v, etich) => {
     const [ax, ay] = P(a), [bx, by] = P(b); x.strokeStyle = C.bordo; x.lineWidth = 1.5; x.beginPath(); x.moveTo(ax + dx, ay); x.lineTo(bx + dx, by); x.stroke();
@@ -140,13 +142,14 @@ function classifica() {
   const a = D.processi.filter(p => p.gruppo !== 'nucleo' || imp.nucleo).sort((p, q) => q[ordine] - p[ordine]).slice(0, 12), max = ordine === 'cpu' ? Math.max(10, a[0].cpu) : a[0].ram;
   $('classifica').replaceChildren(...a.map(p => { const v = el('div', 'voce'), b = el('div', 'barra'), i = el('i'); i.style.width = Math.min(100, p[ordine] / max * 100) + '%'; b.append(i); v.append(el('span', '', p.nome), b, el('span', '', ordine === 'cpu' ? num(p.cpu, 1) + '%' : byte(p.ram))); v.title = `PID ${p.pid}`; v.onclick = () => scegli(p.pid); return v; }));
   }
-  $('dischi').replaceChildren(...D.dischi.map(d => { const v = el('div', 'disco'), t = el('div'), b = el('div', 'barra'), i = el('i'); i.style.width = d.perc + '%'; if (d.perc >= imp.disco) i.style.background = 'var(--male)'; b.append(i); t.append(el('b', '', d.punto), el('span', '', (d.perc >= imp.disco ? '⚠ ' : '') + num(d.perc) + '%')); v.append(t, b, el('small', '', `${byte(d.libero)} liberi su ${byte(d.totale)}`)); return v; }));
+  $('dischi').replaceChildren(...D.dischi.map(d => { const v = el('div', 'disco'), t = el('div'), b = el('div', 'barra'), i = el('i'); i.style.width = d.perc + '%'; if (d.perc >= imp.disco) i.style.background = 'var(--male)'; b.append(i); t.append(el('b', '', d.punto), el('span', '', (d.perc >= imp.disco ? '⚠ ' : '') + num(d.perc) + '%')); v.append(t, b, el('small', '', `${suTotale(d.usato, d.totale)} · ${byte(d.libero)} liberi`)); return v; }));
 }
 document.querySelectorAll('[data-ord]').forEach(b => b.onclick = () => { ordine = b.dataset.ord; document.querySelectorAll('[data-ord]').forEach(c => c.classList.toggle('si', c === b)); if (D) classifica(); });
 
 /* ---- 04 andamento ---- */
 const GRAFICI = {gA: {serie: [['CPU', 'cpu', 'c1'], ['RAM', 'ram', 'c2']], f: v => num(v) + '%', max: () => 100, leg: 'legA'}, gB: {serie: [['Ricevuti', 'giu', 'c1'], ['Inviati', 'su', 'c2']], f: v => byte(v) + '/s', max: () => Math.max(10240, ...storia.flatMap(s => [s.giu, s.su])) * 1.1, leg: 'legB'}};
 const puntato = {};
+const inValore = (k, s) => k === 'ram' ? ` (${byte(s.usata)})` : '';
 function disegnaGrafico(id) {
   const g = GRAFICI[id], [x, w, h] = tela(id, 'dentro'), m = g.max(), sx = id === 'gB' ? 74 : 40, base = h - 6, alto = base - 8, px = i => w - 4 - (storia.length - 1 - i) * (w - sx - 4) / (STORIA - 1), py = v => base - v / m * alto;
   x.textAlign = 'right'; for (const q of [0, .5, 1]) { const y = base - q * alto; x.strokeStyle = q ? C.griglia : C.bordo; x.lineWidth = 1; x.beginPath(); x.moveTo(sx, y); x.lineTo(w, y); x.stroke(); x.fillStyle = C.tenue; x.fillText(g.f(m * q), sx - 6, Math.max(6, Math.min(h - 6, y))); }
@@ -154,10 +157,10 @@ function disegnaGrafico(id) {
   if (puntato[id] != null) { const i = Math.max(0, Math.min(storia.length - 1, storia.length - 1 - Math.round((w - 4 - puntato[id]) / ((w - sx - 4) / (STORIA - 1))))), s = storia[i]; if (s) { x.strokeStyle = C.tenue; x.lineWidth = 1; x.beginPath(); x.moveTo(px(i), 0); x.lineTo(px(i), base); x.stroke(); for (const [, k, c] of g.serie) { x.fillStyle = C[c]; x.strokeStyle = C.dentro; x.lineWidth = 2; x.beginPath(); x.arc(px(i), py(s[k]), 4, 0, 7); x.stroke(); x.fill(); } return s; } }
 }
 for (const id in GRAFICI) {
-  $(id).onmousemove = ev => { puntato[id] = ev.offsetX; const s = disegnaGrafico(id), g = GRAFICI[id]; sugg(ev, s && ora(s.t) + g.serie.map(([n, k]) => `\n${n}: ${g.f(s[k])}`).join('')); };
+  $(id).onmousemove = ev => { puntato[id] = ev.offsetX; const s = disegnaGrafico(id), g = GRAFICI[id]; sugg(ev, s && ora(s.t) + g.serie.map(([n, k]) => `\n${n}: ${g.f(s[k])}${inValore(k, s)}`).join('')); };
   $(id).onmouseleave = () => { delete puntato[id]; sugg(); disegnaGrafico(id); };
 }
-function legendaGrafici() { const s = storia[storia.length - 1]; for (const id in GRAFICI) { const g = GRAFICI[id]; $(g.leg).replaceChildren(...g.serie.map(([n, k, c]) => { const e = el('span'), i = el('i'); i.style.background = `var(--${c})`; e.append(i, `${n} ${g.f(s[k])}`); return e; })); } }
+function legendaGrafici() { const s = storia[storia.length - 1]; for (const id in GRAFICI) { const g = GRAFICI[id]; $(g.leg).replaceChildren(...g.serie.map(([n, k, c]) => { const e = el('span'), i = el('i'); i.style.background = `var(--${c})`; e.append(i, `${n} ${g.f(s[k])}${inValore(k, s)}`); return e; })); } }
 
 /* ---- 05 temperatura ---- */
 function disegnaGauge() {
@@ -170,15 +173,17 @@ function disegnaGauge() {
 }
 
 /* ---- 06, 07, testata ---- */
-function misura(nome, perc, testo, col) { const r = el('div', 'mis'), b = el('div', 'barra'), i = el('i'); i.style.width = Math.min(100, perc) + '%'; i.style.background = `var(--${col})`; b.append(i); r.append(el('span', '', nome), b, el('span', '', testo)); return r; }
+function misura(nome, perc, testo, col, valore) { const r = el('div', 'mis'), b = el('div', 'barra'), i = el('i'); i.style.width = Math.min(100, perc) + '%'; i.style.background = `var(--${col})`; b.append(i); const t = el('span', '', testo); if (valore) t.append(el('small', '', valore)); r.append(el('span', '', nome), b, t); return r; }
 function processore() {
-  const r = D.cpu.nuclei.map((v, i) => misura('CPU ' + (i + 1), v, num(v) + '%', 'c1')); r.push(misura('RAM', D.ram.perc, `${byte(D.ram.usata)} / ${byte(D.ram.totale)}`, 'c2'));
-  if (D.ram.swapTotale) r.push(misura('Swap', D.ram.swap / D.ram.swapTotale * 100, `${byte(D.ram.swap)} / ${byte(D.ram.swapTotale)}`, 'c2'));
+  const r = [];  // prima la memoria: con molte CPU finirebbe fuori vista
+  r.push(misura('RAM', D.ram.perc, num(D.ram.perc) + '%', 'c2', suTotale(D.ram.usata, D.ram.totale)));
+  if (D.ram.swapTotale) r.push(misura('Swap', D.ram.swap / D.ram.swapTotale * 100, num(D.ram.swap / D.ram.swapTotale * 100) + '%', 'c2', suTotale(D.ram.swap, D.ram.swapTotale)));
+  r.push(...D.cpu.nuclei.map((v, i) => misura('CPU ' + (i + 1), v, num(v) + '%', 'c1')));
   $('nuclei').replaceChildren(...r); $('mhz').textContent = D.cpu.mhz ? num(D.cpu.mhz) + ' MHz' : '';
 }
 function valori(d) {
   const disco = d.dischi.reduce((a, q) => !a || q.perc > a.perc ? q : a, null);
-  return [['cpu', 'CPU', d.cpu.perc, '%'], ['ram', 'RAM', d.ram.perc, '%'], ['temp', 'Temp.', d.temp ? d.temp.gradi : null, '°C'], ['disco', 'Disco', disco ? disco.perc : null, '%']].map(([k, nome, val, u]) => ({k, nome, val, u, alto: val != null && val >= imp[k]}));
+  return [['cpu', 'CPU', d.cpu.perc, '%', d.cpu.mhz ? num(d.cpu.mhz / 1000, 1) + ' GHz' : ''], ['ram', 'RAM', d.ram.perc, '%', suTotale(d.ram.usata, d.ram.totale)], ['temp', 'Temp.', d.temp ? d.temp.gradi : null, '°C', ''], ['disco', 'Disco', disco ? disco.perc : null, '%', disco ? suTotale(disco.usato, disco.totale) : '']].map(([k, nome, val, u, valore]) => ({k, nome, val, u, valore, alto: val != null && val >= imp[k]}));
 }
 /* ---- avvisi ---- */
 let avvisi = [];
@@ -193,7 +198,7 @@ function allarme(s, k, attivo, testo, n = 3) {
 }
 const letture = sec => Math.max(2, Math.ceil(sec / imp.intervallo));
 function valuta(s, prima) {
-  for (const {k, nome, val, u, alto} of valori(D)) if (k !== 'disco') allarme(s, k, alto, () => `${nome} a ${num(val)}${u}, soglia ${imp[k]}${u}`);
+  for (const {k, nome, val, u, alto, valore} of valori(D)) if (k !== 'disco') allarme(s, k, alto, () => `${nome} a ${num(val)}${u}${k === 'ram' ? ` (${valore})` : ''}, soglia ${imp[k]}${u}`);
   for (const d of D.dischi) {
     allarme(s, 'disco' + d.punto, d.perc >= imp.disco, () => `Disco ${d.punto} pieno al ${num(d.perc)}%, liberi ${byte(d.libero)}`);
     // riempimento anomalo: al ritmo degli ultimi 10 minuti si esaurisce entro 2 ore
@@ -226,7 +231,7 @@ function mostraAvvisi() {
 }
 function soglie() {
   const s = pc.get(vista), v = valori(D), fuori = v.filter(q => q.alto).map(q => q.nome);
-  $('spie').replaceChildren(...v.map(({nome, val, u, alto}) => { const e = el('div', 'spia' + (alto ? ' att' : '')); e.append(el('b', '', nome), val == null ? 'n.d.' : alto ? `⚠ ${num(val)}${u}` : `✓ ${num(val)}${u}`); return e; }));
+  $('spie').replaceChildren(...v.map(({nome, val, u, alto, valore}) => { const e = el('div', 'spia' + (alto ? ' att' : '')); e.append(el('b', '', nome), val == null ? 'n.d.' : alto ? `⚠ ${num(val)}${u}` : `✓ ${num(val)}${u}`); if (valore) e.append(el('small', '', valore)); return e; }));
   $('statoTitolo').textContent = (s.stato === 'errore' ? '⚠ Non collegato' : s.stato === 'collegamento' ? 'Collegamento in corso…' : fermo ? 'In pausa' : fuori.length ? '⚠ Oltre soglia: ' + fuori.join(', ') : '✓ Tutto nella norma');
   $('statoTesto').textContent = s.stato === 'errore' ? `${s.testo} · dati fermi alle ${ora(D.ora)}` : `Aggiornato alle ${ora(D.ora)} · ogni ${imp.intervallo} s`;
 }
@@ -238,7 +243,7 @@ function schede() {
     if (ok && !fuori.length) bene++;
     b.append(el('b', '', s.nome), el('span', '', ok ? (fuori.length ? '⚠ Oltre soglia: ' + fuori.join(', ') : '✓ Tutto nella norma') : s.stato === 'errore' ? '⚠ Non collegato' : 'Collegamento in corso…'));
     if (s.stato === 'errore') b.append(el('small', '', s.testo));
-    if (s.D) { const g = el('div', ok ? '' : 'vecchi'); g.append(...v.map(q => { const r = misura(q.nome, q.val || 0, q.val == null ? 'n.d.' : num(q.val) + q.u, 'c1'); if (q.alto) r.querySelector('i').style.background = 'var(--male)'; return r; })); b.append(g, el('small', '', ok ? `Acceso da ${durata(s.D.ora - s.D.avvio)} · ${s.D.nProcessi} processi` : `Dati fermi alle ${ora(s.D.ora)}`)); }
+    if (s.D) { const g = el('div', ok ? '' : 'vecchi'); g.append(...v.map(q => { const r = misura(q.nome, q.val || 0, q.val == null ? 'n.d.' : num(q.val) + q.u, 'c1', q.valore); if (q.alto) r.querySelector('i').style.background = 'var(--male)'; return r; })); b.append(g, el('small', '', ok ? `Acceso da ${durata(s.D.ora - s.D.avvio)} · ${s.D.nProcessi} processi` : `Dati fermi alle ${ora(s.D.ora)}`)); }
     b.disabled = !s.D; b.onclick = () => apri(id); return b;
   }));
   $('numeri').replaceChildren(); $('statoTitolo').textContent = fermo ? 'In pausa' : `${bene} PC su ${pc.size} nella norma`; $('statoTesto').textContent = 'Fai clic su un PC per aprirne il cruscotto';
@@ -270,7 +275,7 @@ window.dati = ({id, d}) => {
   if (!pc.has(id)) return;
   con(id, s => {
     const prima = D; D = d; s.stato = 'ok'; if (oltre.rete) allarme(s, 'rete', false, null, 1);
-    storia.push({t: d.ora, cpu: d.cpu.perc, ram: d.ram.perc, giu: d.rete.giu, su: d.rete.su}); if (storia.length > STORIA) storia.shift(); eventi(prima && prima.processi); valuta(s, prima);
+    storia.push({t: d.ora, cpu: d.cpu.perc, ram: d.ram.perc, usata: d.ram.usata, giu: d.rete.giu, su: d.rete.su}); if (storia.length > STORIA) storia.shift(); eventi(prima && prima.processi); valuta(s, prima);
   });
   if (vista === id || vista === 'tutti') mostra();
   if (vista === id && !imp.fluidita && energia >= .02) { assesta(); disegnaMappa(); }
@@ -305,10 +310,10 @@ $('bAvv').onclick = () => { mostraAvvisi(); $('davv').showModal(); };
 $('bVisti').onclick = () => { avvisi.forEach(a => a.visto = true); mostraAvvisi(); };
 function rigaPc(p = {}) {
   const r = el('div', 'rigapc'), campo = (k, sug, pat) => { const i = el('input'); i.dataset.k = k; i.placeholder = i.title = sug; i.value = p[k] ?? ''; if (pat) i.pattern = pat; return i; };
-  const a = campo('indirizzo', 'utente@indirizzo', '([A-Za-z0-9_][A-Za-z0-9._\\-]*@)?[A-Za-z0-9][A-Za-z0-9.:_\\-]*'); a.required = true;
+  const a = campo('indirizzo', 'utente@192.168.1.10', '([A-Za-z0-9_][A-Za-z0-9._\\-]*@)?[A-Za-z0-9][A-Za-z0-9.:_\\-]*'); a.required = true;
   const porta = campo('porta', 'Porta'); porta.type = 'number'; porta.min = 1; porta.max = 65535;
   const l = el('label', '', 'Processi'), q = el('input'); q.type = 'checkbox'; q.dataset.k = 'processi'; q.checked = !!p.processi; l.prepend(q);
-  const t = el('button', '', 'Togli'); t.type = 'button'; t.onclick = () => r.remove(); r.append(campo('nome', 'Nome'), a, porta, l, t); $('righe').append(r); return r;
+  const t = el('button', '', 'Togli'); t.type = 'button'; t.onclick = () => r.remove(); r.append(campo('nome', 'Nome a piacere'), a, porta, l, t); $('righe').append(r); return r;
 }
 $('bPc').onclick = () => { $('righe').replaceChildren(); imp.pc.forEach(rigaPc); $('dpc').showModal(); };
 $('bAggiungi').onclick = () => rigaPc().querySelector('input').focus();

@@ -84,6 +84,8 @@ for cattivo in ("-oProxyCommand=x", "a b", "x;id", "u@-h", "$(id)", ""):
     if c.pulisci_pc({"indirizzo": cattivo}):
         ok("indirizzo pericoloso rifiutato", False, cattivo)
 ok("indirizzi pericolosi rifiutati", len(esiti) == 0)
+ok("campi scambiati riparati", c.pulisci_pc({"nome": "pi@10.0.0.2", "indirizzo": "pi"})["indirizzo"] == "pi@10.0.0.2")
+ok("nome uguale all'indirizzo lasciato com'è", c.pulisci_pc({"nome": "nas", "indirizzo": "nas"})["indirizzo"] == "nas")
 io = getpass.getuser() + "@127.0.0.1"
 c.scrivi_config(c.pulisci({"intervallo": 1, "pc": [{"nome": "Server prova", "indirizzo": io, "porta": porta, "processi": True}]}))
 f = c.Gtk.Window()

@@ -24,7 +24,7 @@ Version: $V
 Architecture: all
 Maintainer: Cruscotto PC <cruscotto-pc@localhost>
 Depends: python3 (>= 3.8), python3-gi, gir1.2-webkit-6.0 | gir1.2-webkit2-4.1 | gir1.2-webkit2-4.0
-Recommends: openssh-client
+Recommends: openssh-client, zenity, gir1.2-webkit-6.0, gir1.2-webkit2-4.1
 Section: utils
 Priority: optional
 Description: Cruscotto dello stato del PC, anche di altri PC via SSH
