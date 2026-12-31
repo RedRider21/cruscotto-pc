@@ -12,6 +12,7 @@ import threading
 import gi
 
 gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")  # senza, con GTK 4 installato Python caricherebbe quella
 try:
     gi.require_version("WebKit2", "4.1")
 except ValueError:
