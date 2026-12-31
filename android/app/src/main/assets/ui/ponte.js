@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RedRider21
 'use strict';
 /* Prima di cruscotto.js: collega la pagina ad Android e mostra la schermata iniziale. */
 document.documentElement.dataset.cellulare = '1';

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Copyright (C) 2026 RedRider21 -->
+<html lang="it" data-lingua="it" data-tema="scuro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cruscotto PC — lo stato dei tuoi computer Linux in una finestra</title>
+<meta name="description" content="Cruscotto PC mostra in tempo reale processi, CPU, memoria, dischi, rete, temperatura, sicurezza e salute dei PC Linux, anche via SSH e dal telefono. Libero, AGPL-3.0.">
+<meta property="og:title" content="Cruscotto PC">
+<meta property="og:description" content="Lo stato dei tuoi computer Linux in una finestra. Tutto in locale, nessun server.">
+<meta property="og:image" content="https://redrider21.github.io/cruscotto-pc/img/cruscotto.png">
+<link rel="icon" href="icona.svg" type="image/svg+xml">
+<script>
+(function () {
+  var d = document.documentElement, leggi = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  d.dataset.tema = leggi("cruscotto-tema") || (matchMedia("(prefers-color-scheme: light)").matches ? "chiaro" : "scuro");
+  d.lang = d.dataset.lingua = leggi("cruscotto-lingua") || ((navigator.language || "it").slice(0, 2) === "it" ? "it" : "en");
+})();
+</script>
+<style>
+:root{--fondo:#0b0b0b;--sup:#1a1a1a;--dentro:#111;--testo:#f4f4f4;--tenue:#a3a3a3;--bordo:#333;--arancio:#eb6823;--blu:#4b9bff;--verde:#00a586;--nero:#111}
+[data-tema=chiaro]{--fondo:#f8f8f8;--sup:#fff;--dentro:#f3f3f3;--testo:#161616;--tenue:#595959;--bordo:#d6d6d6;--arancio:#f5722d;--blu:#1c62bd;--verde:#007a63}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:70px}
+body{margin:0;background:var(--fondo);color:var(--testo);font:16px/1.6 "DejaVu Sans Mono",ui-monospace,Menlo,Consolas,monospace}
+[data-lingua=it] [lang=en],[data-lingua=en] [lang=it]{display:none!important}
+a{color:var(--blu)}.largo{max-width:1160px;margin:0 auto;padding:0 20px}
+header{position:sticky;top:0;z-index:2;background:var(--fondo);border-bottom:1px solid var(--bordo)}
+header .largo{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-top:9px;padding-bottom:9px}
+.nome{background:var(--arancio);color:var(--nero);font-weight:700;letter-spacing:1px;padding:5px 12px;text-decoration:none}
+nav{display:flex;flex-wrap:wrap;gap:4px 18px;margin-left:auto}nav a{color:var(--testo);text-decoration:none;font-size:14px}nav a:hover{text-decoration:underline}
+button,.tasto{font:inherit;font-size:14px;color:var(--testo);background:var(--sup);border:1px solid var(--bordo);padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--arancio)}:focus-visible{outline:3px solid var(--blu);outline-offset:2px}
+h1{font-size:clamp(28px,4.6vw,46px);line-height:1.15;margin:52px 0 16px;max-width:19em;text-wrap:balance}
+.sotto{font-size:18px;color:var(--tenue);max-width:44em;margin:0 0 26px}
+.tasti{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:34px}.tasto{padding:11px 18px;text-decoration:none;font-size:16px}
+.tasto.primo{background:var(--arancio);border-color:var(--arancio);color:var(--nero);font-weight:700}
+img{max-width:100%;height:auto;display:block}figure{margin:0}figure img{border:1px solid var(--bordo)}figcaption{color:var(--tenue);font-size:13px;margin-top:8px}
+section{padding:58px 0 0}h2{font-size:25px;margin:0 0 20px;line-height:1.3}h3{font-size:16px;margin:0 0 6px}
+[data-tema=chiaro] .scura,[data-tema=scuro] .chiara{display:none}
+.riquadri{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+.riquadri>div{background:var(--sup);border:1px solid var(--bordo);padding:16px}.riquadri p{margin:0;font-size:14px;color:var(--tenue)}
+.n{display:inline-block;background:var(--c);color:var(--nero);font-size:13px;padding:1px 7px;margin-right:8px}
+[data-tema=chiaro] .n{color:var(--nero)}
+pre{background:var(--dentro);border:1px solid var(--bordo);padding:13px 15px;overflow-x:auto;font:inherit;font-size:14px;margin:10px 0}td pre{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:0}code{font:inherit;color:var(--testo)}
+table{border-collapse:collapse;width:100%;font-size:15px}td,th{border-bottom:1px solid var(--bordo);padding:11px 14px 11px 0;text-align:left;vertical-align:top}th{color:var(--tenue);font-weight:400;font-size:13px}
+.tab{overflow-x:auto}ul,ol{padding-left:22px;max-width:52em}li{margin:7px 0}
+footer{margin-top:70px;border-top:1px solid var(--bordo);padding:24px 0 40px;color:var(--tenue);font-size:14px}
+</style>
+</head>
+<body>
+<header><div class="largo">
+  <a class="nome" href="#inizio">CRUSCOTTO PC</a>
+  <nav>
+    <a href="#riquadri"><span lang="it">Che cosa mostra</span><span lang="en">What it shows</span></a>
+    <a href="#altri"><span lang="it">Più PC</span><span lang="en">More PCs</span></a>
+    <a href="#installa"><span lang="it">Installazione</span><span lang="en">Install</span></a>
+    <a href="https://github.com/RedRider21/cruscotto-pc">GitHub</a>
+  </nav>
+  <div><button id="lingua" type="button"><span lang="it">English</span><span lang="en">Italiano</span></button>
+  <button id="tema" type="button"><span lang="it">Tema</span><span lang="en">Theme</span></button></div>
+</div></header>
+<main class="largo" id="inizio">
+  <h1><span lang="it">Lo stato dei tuoi computer Linux, in una finestra</span><span lang="en">The state of your Linux computers, in one window</span></h1>
+  <p class="sotto" lang="it">Processi, memoria, dischi, rete, temperatura e sicurezza in tempo reale. Di questo PC, dei tuoi server e anche dal telefono. Funziona in locale: nessun account, nessun dato inviato fuori.</p>
+  <p class="sotto" lang="en">Processes, memory, disks, network, temperature and security in real time. For this PC, for your servers, and from your phone too. It runs locally: no account, no data sent out. The interface is in Italian.</p>
+  <div class="tasti">
+    <a class="tasto primo" href="https://github.com/RedRider21/cruscotto-pc/releases/latest"><span lang="it">Scarica</span><span lang="en">Download</span></a>
+    <a class="tasto" href="https://github.com/RedRider21/cruscotto-pc"><span lang="it">Codice sorgente</span><span lang="en">Source code</span></a>
+  </div>
+  <figure>
+    <img class="scura" src="img/cruscotto.png" width="1600" height="1000" alt="Cruscotto PC: mappa dei processi, consumi, andamento, temperatura, sicurezza e salute">
+    <img class="chiara" src="img/chiaro.png" width="1600" height="1000" alt="Cruscotto PC con il tema chiaro e l'andamento delle ultime 24 ore">
+    <figcaption><span lang="it">Dati di un PC inventato.</span><span lang="en">Data from a made-up PC.</span></figcaption>
+  </figure>
+
+  <section id="riquadri">
+    <h2><span lang="it">Nove riquadri, una sola occhiata</span><span lang="en">Nine panels, one glance</span></h2>
+    <div class="riquadri">
+      <div style="--c:#eb6823"><h3><span class="n">01</span><span lang="it">Mappa dei processi</span><span lang="en">Process map</span></h3><p lang="it">Un cerchio per programma, grande quanto la memoria che usa, collegato a chi l'ha avviato.</p><p lang="en">One circle per program, sized by memory and linked to whatever started it.</p></div>
+      <div style="--c:#00a586"><h3><span class="n">02</span><span lang="it">Flusso dei dati</span><span lang="en">Data flow</span></h3><p lang="it">Traffico di rete e disco, e i dettagli del processo che scegli.</p><p lang="en">Network and disk traffic, plus details of the process you pick.</p></div>
+      <div style="--c:#0ca30c"><h3><span class="n">03</span><span lang="it">Chi consuma di più</span><span lang="en">Top consumers</span></h3><p lang="it">Classifica per CPU, memoria, disco o rete, e spazio sui dischi.</p><p lang="en">Ranked by CPU, memory, disk or network, with free disk space.</p></div>
+      <div style="--c:#3987e5"><h3><span class="n">04</span><span lang="it">Andamento</span><span lang="en">Trends</span></h3><p lang="it">Dal vivo, nelle ultime 24 ore o negli ultimi 7 giorni.</p><p lang="en">Live, over the last 24 hours, or over the last 7 days.</p></div>
+      <div style="--c:#d99100"><h3><span class="n">05</span><span lang="it">Temperatura</span><span lang="en">Temperature</span></h3><p lang="it">Con la soglia che decidi tu e il valore critico della CPU.</p><p lang="en">With your own threshold and the CPU's critical value.</p></div>
+      <div style="--c:#9085e9"><h3><span class="n">06</span><span lang="it">Processore e memoria</span><span lang="en">CPU and memory</span></h3><p lang="it">Ogni CPU, memoria e memoria di scambio, in percentuale e in GB.</p><p lang="en">Every CPU, memory and swap, as a percentage and in GB.</p></div>
+      <div style="--c:#d55181"><h3><span class="n">07</span><span lang="it">Registro</span><span lang="en">Log</span></h3><p lang="it">Programmi avviati e chiusi, avvisi, nuove porte aperte.</p><p lang="en">Programs started and stopped, alerts, newly opened ports.</p></div>
+      <div style="--c:#e66767"><h3><span class="n">08</span><span lang="it">Sicurezza</span><span lang="en">Security</span></h3><p lang="it">Porte aperte verso fuori, chi è collegato, quali programmi parlano con Internet.</p><p lang="en">Ports open to the outside, who is logged in, which programs talk to the Internet.</p></div>
+      <div style="--c:#00a586"><h3><span class="n">09</span><span lang="it">Salute</span><span lang="en">Health</span></h3><p lang="it">Dischi che stanno per guastarsi, aggiornamenti, container, batteria.</p><p lang="en">Failing disks, pending updates, containers, battery.</p></div>
+    </div>
+  </section>
+
+  <section id="altri">
+    <h2><span lang="it">Anche i server e il telefono</span><span lang="en">Servers and phone, too</span></h2>
+    <figure><img src="img/tutti.png" width="1205" height="250" loading="lazy" alt="Tre PC sorvegliati insieme"></figure>
+    <ul lang="it">
+      <li><strong>Altri PC e server via SSH:</strong> in sola lettura e senza installare nulla. Bastano Linux, Python 3.5 e una chiave SSH. Va bene anche un vecchio Raspberry Pi.</li>
+      <li><strong>App per Android 8 o successivo:</strong> controlla gli stessi PC dal telefono e avvisa anche ad app chiusa. La chiave resta nel portachiavi di Android.</li>
+      <li><strong>Avvisi:</strong> soglie superate, processi che non si fermano, disco che si riempie, servizi in errore, PC che non risponde.</li>
+    </ul>
+    <ul lang="en">
+      <li><strong>Other PCs and servers over SSH:</strong> read-only, with nothing to install. Linux, Python 3.5 and an SSH key are enough. An old Raspberry Pi is fine.</li>
+      <li><strong>App for Android 8 or later:</strong> watches the same PCs from your phone and alerts you even when closed. The key stays in the Android keystore.</li>
+      <li><strong>Alerts:</strong> thresholds exceeded, runaway processes, disks filling up, failed services, unreachable PCs.</li>
+    </ul>
+  </section>
+
+  <section id="installa">
+    <h2><span lang="it">Installazione</span><span lang="en">Install</span></h2>
+    <p lang="it">I file sono nella <a href="https://github.com/RedRider21/cruscotto-pc/releases/latest">pagina dei download</a>.</p>
+    <p lang="en">Get the files from the <a href="https://github.com/RedRider21/cruscotto-pc/releases/latest">download page</a>.</p>
+    <div class="tab"><table>
+      <tr><th><span lang="it">Sistema</span><span lang="en">System</span></th><th><span lang="it">Come</span><span lang="en">How</span></th></tr>
+      <tr><td>Linux Mint, Ubuntu, Debian</td><td><pre>sudo apt install ./cruscotto-pc_VERSIONE_all.deb</pre><span lang="it">Poi apri Cruscotto PC dal menu.</span><span lang="en">Replace VERSIONE with the version number, then open Cruscotto PC from the menu.</span></td></tr>
+      <tr><td><span lang="it">Altre distribuzioni</span><span lang="en">Other distributions</span></td><td><span lang="it">Estrai lo zip e avvia <code>./avvia.sh</code>: se manca qualcosa, dice che cosa installare.</span><span lang="en">Extract the zip and run <code>./avvia.sh</code>: it tells you if anything is missing.</span></td></tr>
+      <tr><td>Android 8+</td><td><span lang="it">Apri il file <code>.apk</code> sul telefono e consenti l'installazione da questa origine.</span><span lang="en">Open the <code>.apk</code> on your phone and allow installs from this source.</span></td></tr>
+    </table></div>
+    <p><a href="https://github.com/RedRider21/cruscotto-pc#readme"><span lang="it">Guida completa e limiti</span><span lang="en">Full guide and limitations (in Italian)</span></a></p>
+  </section>
+</main>
+<footer><div class="largo"><span lang="it">Software libero, licenza</span><span lang="en">Free software, licensed under</span> <a href="https://github.com/RedRider21/cruscotto-pc/blob/main/LICENSE">AGPL-3.0-or-later</a> · © 2026 RedRider21</div></footer>
+<script>
+(function () {
+  var d = document.documentElement, salva = function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} };
+  document.getElementById("lingua").onclick = function () { d.lang = d.dataset.lingua = d.dataset.lingua === "it" ? "en" : "it"; salva("cruscotto-lingua", d.lang); };
+  document.getElementById("tema").onclick = function () { d.dataset.tema = d.dataset.tema === "scuro" ? "chiaro" : "scuro"; salva("cruscotto-tema", d.dataset.tema); };
+})();
+</script>
+</body>
+</html>

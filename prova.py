@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 RedRider21
 """Prova del cruscotto vero in una finestra, con impostazioni a parte. Per non vederla: xvfb-run -a python3 prova.py
 Uso: prova.py [cartella per le immagini]"""
 import json
@@ -56,7 +58,7 @@ def scatta(nome):
 
 ok("impostazioni fuori limite corrette", c.pulisci({"cpu": 999, "tema": "x", "intervallo": 0}) == {**c.BASE, "pc": [], "cpu": 100, "intervallo": 1})
 f = c.Gtk.Window()
-f.set_default_size(1500, 940)
+f.set_default_size(1500, 1040)
 p = c.Cruscotto(avvisi.append)
 c.grafica.mostra(f, p.vista)
 print("GTK", c.grafica.GTK)
@@ -76,6 +78,30 @@ ok("disco e temperatura coerenti con psutil", abs(d["dischi"][0]["perc"] - psuti
 ok("frequenza CPU plausibile", 200 < js("D.cpu.mhz") < 7000, js("D.cpu.mhz"))
 ok("nessun pannello più largo della finestra", js("document.documentElement.scrollWidth<=innerWidth"))
 scatta("scuro.png")
+ok("riquadro sicurezza", js("$('sicurezza').children.length===3 && $('nSic').textContent.includes('porte TCP')"), js("$('nSic').textContent"))
+ok("riquadro salute", js("$('salute').children.length") >= 5, js("$('salute').innerText"))
+for q in ("disco", "rete"):
+    js(f"(document.querySelector('[data-ord={q}]').click(),1)")
+    ok("classifica per " + q, js("$('classifica').textContent").count("processi del tuo utente") == 1)
+js("(document.querySelector('[data-ord=cpu]').click(),1)")
+adesso = int(time.time())
+p.storico.db.executemany("INSERT OR REPLACE INTO minuti VALUES('locale',?,?,?,?,?,?)",
+                         [(adesso - 60 * i, 20 + i % 700 / 20, 40, 6e9, 1e5, 2e4) for i in range(5, 8000) if not 300 < i < 500])
+for ore in (24, 168):
+    js(f"(document.querySelector('[data-ore=\"{ore}\"]').click(),1)")
+    attendi(.7)
+    ok(f"storico di {ore} ore", js("passato && passato.ore") == ore and js("passato.punti.length") > 100, js("passato.punti.length"))
+    scatta(f"storico{ore}.png")
+js("(document.querySelector('[data-ore=\"0\"]').click(),1)")
+p.nascondi(True)
+attendi(.3)
+n = js("[storia.length,$('statoTesto').textContent]")
+attendi(4.5)
+m = js("[storia.length,$('statoTesto').textContent]")
+ok("nascosta: legge ma non disegna", m[0] > n[0] and m[1] == n[1], [n, m])
+p.nascondi(False)
+attendi(.4)
+ok("di nuovo visibile: si aggiorna", js("$('statoTesto').textContent") != m[1])
 js("(document.querySelector('.voce').click(),1)")
 attendi(.6)
 ok("dettaglio del processo", js("info && info.pid===scelto"))

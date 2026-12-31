@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 RedRider21
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
 # Carica davvero le librerie, con la grafica scelta nelle Impostazioni: controllare solo che ci siano non basta.
 ERRORE=$(/usr/bin/python3 -W ignore -c 'import grafica' 2>&1) || {

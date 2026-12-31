@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 RedRider21
 """Prova dell'app su un emulatore acceso (o un telefono in debug), con un vero server SSH su 127.0.0.1:22022.
 Serve la versione di prova (./costruisci.sh assembleDebug) e il server preparato da ./prepara_prova.sh.
 Emulatore appena acceso: aspettare che il carico scenda sotto 3, altrimenti tocchi e tasti si perdono.

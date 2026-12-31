@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RedRider21
 package it.locale.cruscotto;
 
 import android.content.SharedPreferences;

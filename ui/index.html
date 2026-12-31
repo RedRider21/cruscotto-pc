@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later · Copyright (C) 2026 RedRider21 -->
 <html lang="it" data-tema="scuro">
 <head>
 <meta charset="utf-8">
@@ -21,13 +22,15 @@
     <p class="nota">Cerchio = processo · grandezza = RAM · linea = chi l'ha avviato · impulso = sta usando la CPU</p></div></section>
   <section class="p2"><h2><i>02</i>Flusso dei dati<em>adesso</em></h2>
     <div class="corpo col"><canvas id="flusso"></canvas><div class="riquadro" id="scheda"></div></div></section>
-  <section class="p3"><h2><i>03</i>Chi consuma di più<em class="scelta"><button data-ord="cpu" class="si">CPU</button><button data-ord="ram">RAM</button></em></h2>
+  <section class="p3"><h2><i>03</i>Chi consuma di più<em class="scelta"><button data-ord="cpu" class="si">CPU</button><button data-ord="ram">RAM</button><button data-ord="disco">Disco</button><button data-ord="rete">Rete</button></em></h2>
     <div class="corpo riga"><div class="riquadro" id="classifica"></div><div id="dischi"></div></div></section>
-  <section class="p4"><h2><i>04</i>Andamento<em id="finestraTempo"></em></h2>
+  <section class="p4"><h2><i>04</i>Andamento<em id="finestraTempo"></em><span class="scelta" id="periodi"><button data-ore="0" class="si">Adesso</button><button data-ore="24">24 ore</button><button data-ore="168">7 giorni</button></span></h2>
     <div class="corpo riga"><div class="riquadro graf"><div class="leg" id="legA"></div><canvas id="gA"></canvas></div><div class="riquadro graf"><div class="leg" id="legB"></div><canvas id="gB"></canvas></div></div></section>
   <section class="p5"><h2><i>05</i>Temperatura CPU<em id="tCrit"></em></h2><div class="corpo"><canvas id="gauge"></canvas></div></section>
   <section class="p6"><h2><i>06</i>Processore e memoria<em id="mhz"></em></h2><div class="corpo" id="nuclei"></div></section>
   <section class="p7"><h2><i>07</i>Registro<em id="nReg"></em></h2><div class="corpo col"><div id="spie"></div><div class="riquadro" id="registro"></div></div></section>
+  <section class="p8"><h2><i>08</i>Sicurezza<em id="nSic"></em></h2><div class="corpo tre" id="sicurezza"></div></section>
+  <section class="p9"><h2><i>09</i>Salute<em id="nSal"></em></h2><div class="corpo"><div class="riquadro" id="salute"></div></div></section>
 </main>
 <div id="sugg" hidden></div>
 <dialog id="imp"><form method="dialog">

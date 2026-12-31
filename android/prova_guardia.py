@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 RedRider21
 """Prova degli avvisi ad app chiusa, su un emulatore con accesso root (adb root). Valgono le note di prova_android.py.
 Uso: prova_guardia.py [cartella per le immagini]"""
 import asyncio

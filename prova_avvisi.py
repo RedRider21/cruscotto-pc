@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 RedRider21
 """Prova degli avvisi con letture finte date alla finestra vera. Uso: prova_avvisi.py [cartella per le immagini]"""
 import os
 import sys
@@ -92,6 +94,8 @@ caso("swap", 5, "x.ram.swapTotale=100;x.ram.swap=90", "scambio al 90%")
 caso("invio in rete continuo", 40, "x.rete.su=30*1048576", "Invio continuo")
 caso("disco che si riempie", 90, "x.dischi[0].libero=5e9-i*2e7", "si sta riempiendo", 320)
 caso("processo bloccato", 155, "x.processi[3].cpu=25", "di un core da 5 min")
+caso("disco che si guasta", 2, "x.salute.dischi=[{nome:'sda',sano:false}]", "sta per guastarsi")
+caso("errori nel file system", 2, "x.salute.errori=3", "file system")
 caso("disco in sola lettura", 2, "x.solaLettura=true", "sola lettura")
 js("(B.guasti=['vecchio.service','nuovo.service'],1)")
 caso("servizio in errore, solo quello nuovo", 3, "", "nuovo.service")
@@ -100,7 +104,7 @@ caso("riavvio del PC", 3, "", "riavviato")
 ok("notifiche inviate, una per avviso", len(avvisi) == js("avvisi.length"), len(avvisi))
 js("dai(4,x=>x.ram.perc=96)")
 js("(apri('locale'),1)")
-ok("fascia e pulsante", js("$('banda').children.length===3 && $('bAvv').textContent.includes('Avvisi 11')"), js("$('bAvv').textContent"))
+ok("fascia e pulsante", js("$('banda').children.length===3 && $('bAvv').textContent.includes('Avvisi 13')"), js("$('bAvv').textContent"))
 scatta("fascia.png")
 js("($('bAvv').click(),1)")
 attendi(.3)

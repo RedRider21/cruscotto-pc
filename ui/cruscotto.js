@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RedRider21
 'use strict';
 const $ = id => document.getElementById(id);
 const manda = (azione, dati) => webkit.messageHandlers.cruscotto.postMessage(JSON.stringify({azione, dati}));
@@ -139,25 +141,45 @@ function scheda() {
 const SENZA = 'Per questo PC si legge solo lo stato della macchina. I processi si attivano da «Gestisci PC».';
 function classifica() {
   if (!D.processi) $('classifica').replaceChildren(el('span', '', SENZA)); else {
-  const a = D.processi.filter(p => p.gruppo !== 'nucleo' || imp.nucleo).sort((p, q) => q[ordine] - p[ordine]).slice(0, 12), max = ordine === 'cpu' ? Math.max(10, a[0].cpu) : a[0].ram;
-  $('classifica').replaceChildren(...a.map(p => { const v = el('div', 'voce'), b = el('div', 'barra'), i = el('i'); i.style.width = Math.min(100, p[ordine] / max * 100) + '%'; b.append(i); v.append(el('span', '', p.nome), b, el('span', '', ordine === 'cpu' ? num(p.cpu, 1) + '%' : byte(p.ram))); v.title = `PID ${p.pid}`; v.onclick = () => scegli(p.pid); return v; }));
+  const io = ordine === 'disco' || ordine === 'rete', quanto = p => io ? (p[ordine] || [0, 0])[0] + (p[ordine] || [0, 0])[1] : p[ordine];
+  const a = D.processi.filter(p => (p.gruppo !== 'nucleo' || imp.nucleo) && (!io || quanto(p))).sort((p, q) => quanto(q) - quanto(p)).slice(0, 12), max = ordine === 'cpu' ? Math.max(10, a[0].cpu) : a.length ? quanto(a[0]) : 1;
+  const dettagli = p => io && p[ordine] ? (ordine === 'disco' ? `\nLetti ${byte(p.disco[0])}/s · scritti ${byte(p.disco[1])}/s` : `\nRicevuti ${byte(p.rete[0])}/s · inviati ${byte(p.rete[1])}/s`) : '';
+  $('classifica').replaceChildren(...a.map(p => { const v = el('div', 'voce'), b = el('div', 'barra'), i = el('i'); i.style.width = Math.min(100, quanto(p) / max * 100) + '%'; b.append(i); v.append(el('span', '', p.nome), b, el('span', '', ordine === 'cpu' ? num(p.cpu, 1) + '%' : byte(quanto(p)) + (io ? '/s' : ''))); v.title = `PID ${p.pid}${dettagli(p)}`; v.onclick = () => scegli(p.pid); return v; }));
+  if (io) $('classifica').append(el('p', 'aiuto', (a.length ? '' : 'Nessuna attività in questo momento. ') + (ordine === 'disco' ? 'Linux mostra solo i processi del tuo utente.' : 'Solo TCP e processi del tuo utente: non conta i video via QUIC.')));
   }
   $('dischi').replaceChildren(...D.dischi.map(d => { const v = el('div', 'disco'), t = el('div'), b = el('div', 'barra'), i = el('i'); i.style.width = d.perc + '%'; if (d.perc >= imp.disco) i.style.background = 'var(--male)'; b.append(i); t.append(el('b', '', d.punto), el('span', '', (d.perc >= imp.disco ? '⚠ ' : '') + num(d.perc) + '%')); v.append(t, b, el('small', '', `${suTotale(d.usato, d.totale)} · ${byte(d.libero)} liberi`)); return v; }));
 }
 document.querySelectorAll('[data-ord]').forEach(b => b.onclick = () => { ordine = b.dataset.ord; document.querySelectorAll('[data-ord]').forEach(c => c.classList.toggle('si', c === b)); if (D) classifica(); });
 
 /* ---- 04 andamento ---- */
+let periodo = 0, passato = null, chiesto = 0;  // periodo: 0 = dal vivo, altrimenti ore da leggere dallo storico
+function chiediStorico() { if (periodo && vista !== 'tutti' && Date.now() - chiesto > 60000) { chiesto = Date.now(); manda('storico', {id: vista, ore: periodo}); } }
+window.storico = s => { if (s.id === vista && s.ore === periodo) { passato = s; ridisegna(); } };
+document.querySelectorAll('[data-ore]').forEach(b => b.onclick = () => { periodo = Number(b.dataset.ore); passato = null; chiesto = 0; puntato = {}; document.querySelectorAll('[data-ore]').forEach(c => c.classList.toggle('si', c === b)); chiediStorico(); if (D) tutto(); });
+const quando = t => new Date(t * 1000).toLocaleString('it-IT', periodo === 168 ? {weekday: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit'} : {hour: '2-digit', minute: '2-digit'});
+function disegnaPassato(id) {
+  const g = GRAFICI[id], [x, w, h] = tela(id, 'dentro'), p = passato ? passato.punti : [], sx = id === 'gB' ? 74 : 40, base = h - 20, alto = base - 8;
+  x.fillStyle = C.tenue; if (!p.length) { x.textAlign = 'center'; x.fillText(passato ? 'Ancora nessun dato: si registra mentre il cruscotto è aperto' : 'Lettura…', w / 2, h / 2, w - 10); return; }
+  const m = id === 'gA' ? 100 : Math.max(10240, ...p.flatMap(s => [s.giu, s.su])) * 1.1, px = t => sx + (t - passato.da) / (passato.a - passato.da) * (w - sx - 4), py = v => base - v / m * alto;
+  for (const q of [0, .5, 1]) { const y = base - q * alto; x.textAlign = 'right'; x.strokeStyle = q ? C.griglia : C.bordo; x.lineWidth = 1; x.beginPath(); x.moveTo(sx, y); x.lineTo(w, y); x.stroke(); x.fillStyle = C.tenue; x.fillText(g.f(m * q), sx - 6, Math.max(6, y)); }
+  x.textAlign = 'center'; for (const q of [.15, .5, .85]) { const t = passato.da + q * (passato.a - passato.da); x.fillText(periodo === 168 ? new Date(t * 1000).toLocaleDateString('it-IT', {weekday: 'short', day: '2-digit'}) : quando(t), px(t), h - 7); }
+  for (const [, k, c] of g.serie) { x.strokeStyle = x.fillStyle = C[c]; x.lineWidth = 2; x.lineJoin = 'round'; x.beginPath(); p.forEach((s, i) => { const unito = i && s.t - p[i - 1].t < passato.passo * 1.6; unito ? x.lineTo(px(s.t), py(s[k])) : x.moveTo(px(s.t), py(s[k])); if (!unito) x.lineTo(px(s.t) + 1, py(s[k])); }); x.stroke(); }
+  if (puntato[id] == null) return;
+  const t = passato.da + (puntato[id] - sx) / (w - sx - 4) * (passato.a - passato.da), s = p.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a);
+  x.strokeStyle = C.tenue; x.lineWidth = 1; x.beginPath(); x.moveTo(px(s.t), 0); x.lineTo(px(s.t), base); x.stroke(); return s;
+}
 const GRAFICI = {gA: {serie: [['CPU', 'cpu', 'c1'], ['RAM', 'ram', 'c2']], f: v => num(v) + '%', max: () => 100, leg: 'legA'}, gB: {serie: [['Ricevuti', 'giu', 'c1'], ['Inviati', 'su', 'c2']], f: v => byte(v) + '/s', max: () => Math.max(10240, ...storia.flatMap(s => [s.giu, s.su])) * 1.1, leg: 'legB'}};
-const puntato = {};
+let puntato = {};
 const inValore = (k, s) => k === 'ram' ? ` (${byte(s.usata)})` : '';
 function disegnaGrafico(id) {
+  if (periodo) return disegnaPassato(id);
   const g = GRAFICI[id], [x, w, h] = tela(id, 'dentro'), m = g.max(), sx = id === 'gB' ? 74 : 40, base = h - 6, alto = base - 8, px = i => w - 4 - (storia.length - 1 - i) * (w - sx - 4) / (STORIA - 1), py = v => base - v / m * alto;
   x.textAlign = 'right'; for (const q of [0, .5, 1]) { const y = base - q * alto; x.strokeStyle = q ? C.griglia : C.bordo; x.lineWidth = 1; x.beginPath(); x.moveTo(sx, y); x.lineTo(w, y); x.stroke(); x.fillStyle = C.tenue; x.fillText(g.f(m * q), sx - 6, Math.max(6, Math.min(h - 6, y))); }
   for (const [, k, c] of g.serie) { x.strokeStyle = C[c]; x.lineWidth = 2; x.lineJoin = 'round'; x.beginPath(); storia.forEach((s, i) => i ? x.lineTo(px(i), py(s[k])) : x.moveTo(px(i), py(s[k]))); x.stroke(); }
   if (puntato[id] != null) { const i = Math.max(0, Math.min(storia.length - 1, storia.length - 1 - Math.round((w - 4 - puntato[id]) / ((w - sx - 4) / (STORIA - 1))))), s = storia[i]; if (s) { x.strokeStyle = C.tenue; x.lineWidth = 1; x.beginPath(); x.moveTo(px(i), 0); x.lineTo(px(i), base); x.stroke(); for (const [, k, c] of g.serie) { x.fillStyle = C[c]; x.strokeStyle = C.dentro; x.lineWidth = 2; x.beginPath(); x.arc(px(i), py(s[k]), 4, 0, 7); x.stroke(); x.fill(); } return s; } }
 }
 for (const id in GRAFICI) {
-  $(id).onmousemove = ev => { puntato[id] = ev.offsetX; const s = disegnaGrafico(id), g = GRAFICI[id]; sugg(ev, s && ora(s.t) + g.serie.map(([n, k]) => `\n${n}: ${g.f(s[k])}${inValore(k, s)}`).join('')); };
+  $(id).onmousemove = ev => { puntato[id] = ev.offsetX; const s = disegnaGrafico(id), g = GRAFICI[id]; sugg(ev, s && (periodo ? quando(s.t) : ora(s.t)) + g.serie.map(([n, k]) => `\n${n}: ${g.f(s[k])}${inValore(k, s)}`).join('')); };
   $(id).onmouseleave = () => { delete puntato[id]; sugg(); disegnaGrafico(id); };
 }
 function legendaGrafici() { const s = storia[storia.length - 1]; for (const id in GRAFICI) { const g = GRAFICI[id]; $(g.leg).replaceChildren(...g.serie.map(([n, k, c]) => { const e = el('span'), i = el('i'); i.style.background = `var(--${c})`; e.append(i, `${n} ${g.f(s[k])}${inValore(k, s)}`); return e; })); } }
@@ -179,11 +201,40 @@ function processore() {
   r.push(misura('RAM', D.ram.perc, num(D.ram.perc) + '%', 'c2', suTotale(D.ram.usata, D.ram.totale)));
   if (D.ram.swapTotale) r.push(misura('Swap', D.ram.swap / D.ram.swapTotale * 100, num(D.ram.swap / D.ram.swapTotale * 100) + '%', 'c2', suTotale(D.ram.swap, D.ram.swapTotale)));
   r.push(...D.cpu.nuclei.map((v, i) => misura('CPU ' + (i + 1), v, num(v) + '%', 'c1')));
-  $('nuclei').replaceChildren(...r); $('mhz').textContent = D.cpu.mhz ? num(D.cpu.mhz) + ' MHz' : '';
+  $('nuclei').classList.toggle('due', !imp.senzaLocale && r.length > 7); $('nuclei').replaceChildren(...r); $('mhz').textContent = D.cpu.mhz ? num(D.cpu.mhz) + ' MHz' : '';
 }
 function valori(d) {
   const disco = d.dischi.reduce((a, q) => !a || q.perc > a.perc ? q : a, null);
   return [['cpu', 'CPU', d.cpu.perc, '%', d.cpu.mhz ? num(d.cpu.mhz / 1000, 1) + ' GHz' : ''], ['ram', 'RAM', d.ram.perc, '%', suTotale(d.ram.usata, d.ram.totale)], ['temp', 'Temp.', d.temp ? d.temp.gradi : null, '°C', ''], ['disco', 'Disco', disco ? disco.perc : null, '%', disco ? suTotale(disco.usato, disco.totale) : '']].map(([k, nome, val, u, valore]) => ({k, nome, val, u, valore, alto: val != null && val >= imp[k]}));
+}
+/* ---- 08 sicurezza, 09 salute ---- */
+const manca = v => v && v.attesa ? 'lettura in corso…' : null;
+function sicurezza() {
+  const s = D.sicurezza, box = titolo => { const e = el('div', 'riquadro'); e.append(el('b', '', titolo)); return e; }, riga = (a, b, t) => { const e = el('div'); e.append(el('span', '', a), el('span', '', b)); e.title = t || `${a} ${b}`; return e; };
+  if (!s || s.attesa || !s.porte) { $('sicurezza').replaceChildren(el('span', '', manca(s) || 'Dati non disponibili su questo PC.')); $('nSic').textContent = ''; return; }
+  const gruppi = new Map(), esposte = s.porte.filter(p => p.esposta);
+  for (const p of esposte) { const k = (p.prog || p.servizio || (D.processi ? 'altro utente' : 'porta')) + '|' + p.proto; gruppi.set(k, [...(gruppi.get(k) || []), p.porta]); }
+  const a = box(`Porte aperte verso fuori (${esposte.length})`), dentro = s.porte.length - esposte.length;
+  for (const [k, v] of [...gruppi].sort((x, y) => x[0].endsWith('udp') - y[0].endsWith('udp'))) { const [n, proto] = k.split('|'); a.append(riga(n, `${proto.toUpperCase()} ${v.slice(0, 2).join(', ')}${v.length > 2 ? ` +${v.length - 2}` : ''}`, `${n} · ${proto.toUpperCase()} ${v.join(', ')}`)); }
+  if (!gruppi.size) a.append(el('small', '', 'Nessuna.')); a.append(el('small', '', `Altre ${dentro} solo interne. Il firewall può comunque bloccarle.`));
+  const b = box('Chi è collegato'), c = box('Collegamenti con Internet' + (s.esterne && s.esterne.length ? ` (${s.esterne.length})` : ''));
+  if (!s.sessioni) for (const e of [b, c]) e.append(el('small', '', SENZA)); else {
+    for (const u of s.sessioni) b.append(riga(u.utente, u.da && !u.da.startsWith(':') ? 'da ' + u.da : 'dal PC', `${u.utente} · ${u.dove} ${u.da}`)); if (!s.sessioni.length) b.append(el('small', '', 'Nessuno.'));
+    for (const e of s.esterne || []) c.append(riga(e.entra ? `⚠ da ${e.ip}` : e.prog || 'altro utente', (e.entra ? `verso la porta ${e.porta}` : `${e.ip}:${e.porta}`) + (e.n > 1 ? ` ×${e.n}` : ''))); if (!(s.esterne || []).length) c.append(el('small', '', 'Nessuno in questo momento.'));
+  }
+  $('sicurezza').replaceChildren(a, b, c); $('nSic').textContent = `${esposte.filter(p => p.proto === 'tcp').length} porte TCP esposte`;
+}
+const statoDisco = d => d.sano === false || d.errori > 0;
+function salute() {
+  const r = [], voce = (nome, testo, male) => { const e = el('div'); e.append(el('span', '', nome), el('span', male ? 'male' : '', (male ? '⚠ ' : '') + testo)); r.push([e, male]); }, s = D.salute;
+  if (!s) { $('salute').replaceChildren(el('span', '', 'Dati non disponibili su questo PC.')); return; }
+  for (const d of s.dischi) voce('Disco ' + d.nome, d.sano == null ? (d.scheda ? 'scheda SD: non fornisce dati di salute' : s.smart ? 'il disco non fornisce dati' : 'n.d.: serve il pacchetto cruscotto-pc su quel PC') : [d.sano ? 'sano' : 'STA PER GUASTARSI: salva subito i dati', d.usura != null ? `usura ${d.usura}%` : '', d.errori != null ? `${d.errori} errori` : '', d.ore != null ? `${num(d.ore)} ore` : ''].filter(Boolean).join(' · '), statoDisco(d));
+  if (s.errori != null) voce('File system', s.errori ? `${num(s.errori)} errori registrati: controlla il disco` : 'nessun errore', s.errori > 0);
+  const p = D.pressione; voce('Attese', p ? `CPU ${num(p.cpu || 0)}% · memoria ${num(p.memory || 0)}% · disco ${num(p.io || 0)}%` : 'non misurate da questo sistema', p && ((p.memory || 0) >= 20 || (p.io || 0) >= 40));
+  const a = D.aggiornamenti; voce('Aggiornamenti', manca(a) || (!a ? 'n.d.' : (a.totale ? `${a.totale} in attesa` + (a.sicurezza ? `, ${a.sicurezza} di sicurezza` : '') : 'nessuno in attesa') + (a.riavvio ? ' · serve un riavvio' : '') + (a.elenco && D.ora - a.elenco > 7 * 86400 ? ` · elenco vecchio di ${durata(D.ora - a.elenco)}` : '')), a && (a.sicurezza > 0 || a.riavvio));
+  const c = D.container; if (c && !c.attesa && c.length) { const m = c.filter(q => q.male); voce('Container', `${c.filter(q => q.attivo).length} attivi su ${c.length}` + (m.length ? ` · da vedere: ${m.map(q => q.nome).join(', ')}` : ''), m.length > 0); r[r.length - 1][0].title = c.map(q => `${q.nome}: ${q.stato}`).join('\n'); } else voce('Container', manca(c) || (c ? 'nessuno' : 'nessuno visibile'));
+  const b = D.batteria; if (b) voce('Batteria', b.salute == null ? `carica ${b.perc}%` : `tiene il ${b.salute}% di quando era nuova` + (b.cicli ? ` · ${b.cicli} cicli` : ''), b.salute != null && b.salute < 50);
+  $('salute').replaceChildren(...r.map(q => q[0])); const male = r.filter(q => q[1]).length; $('nSal').textContent = male ? `⚠ ${male} da vedere` : '✓ tutto bene';
 }
 /* ---- avvisi ---- */
 let avvisi = [];
@@ -210,6 +261,13 @@ function valuta(s, prima) {
   allarme(s, 'swap', swap >= imp.swap, () => `Memoria di scambio al ${num(swap)}%: la RAM non basta`);
   allarme(s, 'invio', D.rete.su >= imp.invio * 1048576, () => `Invio continuo in rete: ${byte(D.rete.su)}/s da oltre un minuto`, letture(60));
   allarme(s, 'ro', !!D.solaLettura, () => 'Il disco di sistema è in sola lettura: possibile guasto del disco', 1);
+  for (const d of D.salute ? D.salute.dischi : []) allarme(s, 'smart' + d.nome, statoDisco(d), () => d.sano === false ? `Il disco ${d.nome} sta per guastarsi: salva subito i dati` : `Il disco ${d.nome} ha ${d.errori} settori o dati danneggiati`, 1);
+  for (const k of Object.keys(oltre)) if (k.startsWith('smart') && !(D.salute && D.salute.dischi.some(d => 'smart' + d.nome === k))) allarme(s, k, false, null, 1);  // disco scollegato
+  allarme(s, 'fs', !!(D.salute && D.salute.errori), () => `Errori nel file system (${D.salute.errori}): possibile guasto del disco`, 1);
+  if (D.sicurezza && D.sicurezza.porte) {  // solo TCP: le porte UDP temporanee cambiano di continuo
+    const ora = new Map(D.sicurezza.porte.filter(p => p.esposta && p.proto === 'tcp').map(p => [p.porta, p])); s.porte = s.porte || new Set(ora.keys());
+    for (const [n, p] of ora) if (!s.porte.has(n)) { s.porte.add(n); annota('porta', `Nuova porta raggiungibile da fuori: ${n}${p.prog ? ` (${p.prog})` : ''}`, true); }
+  }
   if (D.guasti) { if (s.guasti) for (const g of D.guasti) if (!s.guasti.includes(g)) segnala(s, `Servizio in errore: ${g}`).fine = D.ora; if (!s.guasti && D.guasti.length) annota('servizi', 'Già in errore: ' + D.guasti.join(', ')); s.guasti = D.guasti; }
   if (prima && D.ora - D.avvio < prima.ora - prima.avvio - 60) segnala(s, 'Il PC è stato riavviato').fine = D.ora;
   if (D.processi) {
@@ -233,7 +291,7 @@ function soglie() {
   const s = pc.get(vista), v = valori(D), fuori = v.filter(q => q.alto).map(q => q.nome);
   $('spie').replaceChildren(...v.map(({nome, val, u, alto, valore}) => { const e = el('div', 'spia' + (alto ? ' att' : '')); e.append(el('b', '', nome), val == null ? 'n.d.' : alto ? `⚠ ${num(val)}${u}` : `✓ ${num(val)}${u}`); if (valore) e.append(el('small', '', valore)); return e; }));
   $('statoTitolo').textContent = (s.stato === 'errore' ? '⚠ Non collegato' : s.stato === 'collegamento' ? 'Collegamento in corso…' : fermo ? 'In pausa' : fuori.length ? '⚠ Oltre soglia: ' + fuori.join(', ') : '✓ Tutto nella norma');
-  $('statoTesto').textContent = s.stato === 'errore' ? `${s.testo} · dati fermi alle ${ora(D.ora)}` : `Aggiornato alle ${ora(D.ora)} · ogni ${imp.intervallo} s`;
+  $('statoTesto').textContent = s.stato === 'errore' ? `${s.testo} · dati fermi alle ${ora(D.ora)}` : `Aggiornato alle ${ora(D.ora)} · ogni ${D.ogni || imp.intervallo} s`;
 }
 /* ---- tutti i PC ---- */
 function schede() {
@@ -249,10 +307,13 @@ function schede() {
   $('numeri').replaceChildren(); $('statoTitolo').textContent = fermo ? 'In pausa' : `${bene} PC su ${pc.size} nella norma`; $('statoTesto').textContent = 'Fai clic su un PC per aprirne il cruscotto';
 }
 function apri(id) {
-  $('scelta').value = id; vista = id; scelto = null; info = null; nodi.clear(); archi = []; energia = 1; sugg(); carica(id);
+  $('scelta').value = id; vista = id; scelto = null; info = null; passato = null; chiesto = 0; nodi.clear(); archi = []; energia = 1; sugg(); carica(id);
   document.querySelector('main').hidden = id === 'tutti'; $('tutti').hidden = id !== 'tutti'; mostra();
 }
+let nascosta = false;
+window.nascondi = si => { if (nascosta === si) return; nascosta = si; if (!si && vista != null) mostra(); };
 function mostra() {
+  if (nascosta) return;  // i controlli e gli avvisi vanno avanti, si risparmia solo il disegno
   if (vista === 'tutti') return schede(); if (D) { tutto(); soglie(); return mostraRegistro(); }
   const s = pc.get(vista); $('statoTitolo').textContent = `${s.nome} · ` + (s.stato === 'errore' ? '⚠ Non collegato' : 'Collegamento in corso…'); $('statoTesto').textContent = s.testo;
 }
@@ -269,7 +330,7 @@ function testata() {
   $('numeri').replaceChildren(...v.map(([a, b]) => { const d = el('div'); d.append(el('dt', '', a), el('dd', '', b)); return d; }));
 }
 
-function tutto() { aggiornaMappa(); legenda(); $('nMappa').textContent = D.processi ? `${nodi.size} processi` : 'solo stato della macchina'; classifica(); legendaGrafici(); processore(); testata(); scheda(); $('tCrit').textContent = D.temp && D.temp.critica ? `critica ${num(D.temp.critica)}°` : ''; $('finestraTempo').textContent = `ultimi ${durata(STORIA * imp.intervallo)}`; ridisegna(); }
+function tutto() { aggiornaMappa(); legenda(); $('nMappa').textContent = D.processi ? `${nodi.size} processi` : 'solo stato della macchina'; classifica(); legendaGrafici(); processore(); testata(); scheda(); sicurezza(); salute(); chiediStorico(); $('periodi').hidden = !imp.storico; $('tCrit').textContent = D.temp && D.temp.critica ? `critica ${num(D.temp.critica)}°` : ''; $('finestraTempo').textContent = periodo ? '' : `ultimi ${durata(STORIA * (D.ogni || imp.intervallo))}`; ridisegna(); }
 function ridisegna() { if (!D) return; disegnaMappa(); disegnaImpulsi(performance.now()); disegnaFlusso(0); disegnaGrafico('gA'); disegnaGrafico('gB'); disegnaGauge(); }
 window.dati = ({id, d}) => {
   if (!pc.has(id)) return;
@@ -323,7 +384,7 @@ addEventListener('resize', () => { energia = 1; ridisegna(); });
 
 let ultimo = 0;
 function giro() {
-  setTimeout(giro, 1000 / (imp.fluidita || 2)); if (!D || fermo || document.hidden || !imp.fluidita) return;
+  setTimeout(giro, 1000 / (imp.fluidita || 2)); if (!D || fermo || nascosta || document.hidden || !imp.fluidita) return;
   const t = performance.now(), dt = Math.min(200, t - ultimo); ultimo = t; if (energia >= .02) disegnaMappa(); disegnaImpulsi(t); disegnaFlusso(dt);
 }
 setInterval(() => { $('orologio').textContent = new Date().toLocaleString('it-IT', {day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'}); }, 1000);

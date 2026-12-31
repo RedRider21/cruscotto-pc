@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later · Copyright (C) 2026 RedRider21 */
 :root{color-scheme:dark;--piano:#0b0b0b;--sup:#191919;--dentro:#111;--testo:#efefef;--tenue:#9c9c9c;--griglia:#303030;--bordo:#474747;
 --c1:#338ced;--c2:#e76624;--c3:#00a888;--c4:#d28e05;--c5:#e24d8b;--c6:#0aac23;--c7:#9887ef;--c8:#eb6263;--spento:#383838;--marchio:#e76624;
 --bene:#0aac23;--attento:#fbb315;--male:#dc3c3d}
@@ -5,7 +6,7 @@
 --c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c5:#ee7fac;--c6:#008a17;--c7:#6a4ce2;--c8:#ec4647;--spento:#e0e0e0;--marchio:#f47230}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
-body{background:var(--piano);color:var(--testo);font:12px/1.4 "DejaVu Sans Mono","Ubuntu Mono",monospace;display:flex;flex-direction:column;padding:10px;gap:10px;min-width:1000px;min-height:760px;cursor:default;user-select:none}
+body{background:var(--piano);color:var(--testo);font:12px/1.4 "DejaVu Sans Mono","Ubuntu Mono",monospace;display:flex;flex-direction:column;padding:10px;gap:10px;min-width:1000px;min-height:960px;cursor:default;user-select:none}
 header{display:flex;align-items:center;gap:20px;flex:none}
 .marchio{background:var(--marchio);color:#0b0b0b;padding:7px 18px;text-align:center}
 .marchio b{display:block;font-size:17px;letter-spacing:1px}.marchio span{font-size:11px}
@@ -14,12 +15,12 @@ dl{display:flex;gap:26px}dt{color:var(--tenue);font-size:11px}dd{font-size:18px;
 button{font:inherit;color:var(--testo);background:var(--sup);border:1px solid var(--bordo);padding:6px 11px;cursor:pointer}
 button:hover{border-color:var(--testo)}button:focus-visible,input:focus-visible{outline:2px solid var(--c1);outline-offset:1px}
 .comandi{display:flex;gap:6px}
-main{flex:1;min-height:0;display:grid;gap:10px;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:minmax(0,44fr) minmax(0,29fr) minmax(0,27fr)}
+main{flex:1;min-height:0;display:grid;gap:10px;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:minmax(0,33fr) minmax(0,23fr) minmax(0,21fr) minmax(0,23fr)}
 section{background:var(--sup);border:1px solid var(--griglia);position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;--t:var(--c2)}
 section::before,section::after{content:"";position:absolute;width:11px;height:11px;border:2px solid var(--t);pointer-events:none}
 section::before{left:-1px;top:-1px;border-right:0;border-bottom:0}section::after{right:-1px;bottom:-1px;border-left:0;border-top:0}
 .p1{grid-column:span 8}.p2{grid-column:span 4;--t:var(--c3)}.p3{grid-column:span 6;--t:var(--c6)}.p4{grid-column:span 6;--t:var(--c1)}
-.p5{grid-column:span 3;--t:var(--c4)}.p6{grid-column:span 4;--t:var(--c7)}.p7{grid-column:span 5;--t:var(--c5)}
+.p5{grid-column:span 3;--t:var(--c4)}.p6{grid-column:span 4;--t:var(--c7)}.p7{grid-column:span 5;--t:var(--c5)}.p8{grid-column:span 7;--t:var(--c8)}.p9{grid-column:span 5;--t:var(--c3)}
 h2{font-size:12px;padding:7px 10px;border-bottom:1px solid var(--griglia);display:flex;align-items:center;gap:9px;flex:none}
 h2 i{font-style:normal;background:var(--t);color:#0b0b0b;padding:0 7px}
 h2 em{margin-left:auto;font-style:normal;font-weight:normal;color:var(--tenue)}
@@ -69,3 +70,9 @@ dialog input[type=number]{width:80px;font:inherit;background:var(--dentro);color
 #davv{width:760px;max-width:95vw}#elencoAvvisi{max-height:55vh;overflow:auto;display:flex;flex-direction:column;gap:5px}
 #elencoAvvisi .avviso{box-shadow:none}#elencoAvvisi .chiuso{border-color:var(--griglia);border-left-color:var(--bene)}
 #imp{max-height:94vh;overflow:auto}
+.scelta{display:flex}h2 em+.scelta{margin-left:0}
+.tre{display:grid;grid-template-columns:1.25fr .7fr 1.4fr;gap:8px}.corpo>#salute{height:100%}
+.tre b,#salute b{display:block}.tre .riquadro>b{margin-bottom:3px}.tre .riquadro>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.tre .riquadro>div span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tre .riquadro>div span:last-child,.tre .riquadro>small,#salute small{color:var(--tenue)}
+#salute>div{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px;padding:1px 0;overflow-wrap:anywhere}#salute>div>span:first-child{color:var(--tenue)}#salute .male{color:var(--male);font-weight:bold}
+#nuclei.due{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;align-content:space-evenly}#nuclei.due .mis{grid-template-columns:50px minmax(0,1fr) auto}#nuclei.due .mis span:last-child{min-width:34px}
+@media (max-width:1700px){dl{gap:16px}header{gap:14px}.tre{grid-template-columns:1.25fr .6fr 1.5fr}}

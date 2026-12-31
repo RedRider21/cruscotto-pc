@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 RedRider21
 'use strict';
 /* Dopo cruscotto.js: ciò che sul cellulare è diverso. Le funzioni sostituite qui sono quelle globali di cruscotto.js. */
 let nato = Infinity; const impronte = new Map();

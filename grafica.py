@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 RedRider21
 """Sceglie GTK 4 o GTK 3 e nasconde al resto del programma le differenze fra i due.
 Un programma non può usarli insieme: per cambiare bisogna riavviarlo."""
 import json
@@ -86,6 +88,16 @@ def tasto_f11(finestra):
         finestra.add_controller(tasti)
     else:
         finestra.connect("key-press-event", lambda _f, e: premuto(e.keyval))
+
+
+def quando_nascosta(finestra, avvisa):
+    """avvisa(True) quando la finestra è ridotta a icona o, dove il sistema lo dice, del tutto coperta."""
+    if GTK == 4:
+        nascosta = Gdk.ToplevelState.MINIMIZED | getattr(Gdk.ToplevelState, "SUSPENDED", 0)
+        finestra.get_surface().connect("notify::state", lambda s, _p: avvisa(bool(s.get_state() & nascosta)))
+    else:
+        nascosta = Gdk.WindowState.ICONIFIED | Gdk.WindowState.WITHDRAWN
+        finestra.connect("window-state-event", lambda _f, e: avvisa(bool(e.new_window_state & nascosta)))
 
 
 def fotografa(vista, percorso, fatto):

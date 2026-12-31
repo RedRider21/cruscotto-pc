@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 RedRider21
 """Disegna l'icona una volta sola e la scrive per il PC (icona.svg) e per Android (vettori adattivi)."""
 import math
 import os

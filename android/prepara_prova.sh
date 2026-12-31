@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 RedRider21
 # Scarica in android/strumenti/ un server SSH (circa 1 MB, senza installarlo) per prova_android.py.
 # Ascolta solo su 127.0.0.1:22022. Finite le prove, la cartella strumenti/ si può cancellare.
 set -e

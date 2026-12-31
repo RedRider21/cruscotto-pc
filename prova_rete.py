@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 RedRider21
 """Prova dei PC remoti con un sostituto di ssh: il vero ssh controlla solo gli argomenti (ssh -G),
 poi la raccolta gira in un processo separato di questo PC. Non prova cifratura e chiavi. Uso: prova_rete.py [cartella per le immagini]"""
 import getpass

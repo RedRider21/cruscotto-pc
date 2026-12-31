@@ -1,13 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 RedRider21
 """Raccolta dei dati di un PC Linux: sola lettura, nessun privilegio, solo libreria standard.
 
 Lo stesso file viene inviato via SSH ai PC remoti e lì eseguito in memoria (vedi agente()):
 per questo non deve dipendere da altri file né da pacchetti da installare, e deve
 funzionare anche con Python 3.5 (Raspbian 9): niente f-string."""
 import glob
+import ipaddress
 import json
 import os
 import pwd
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -24,6 +28,8 @@ GRUPPI = [
 ]
 GRUPPI = [(nome, re.compile(modello, re.I)) for nome, modello in GRUPPI]
 FS_REALI = {"ext2", "ext3", "ext4", "btrfs", "xfs", "f2fs", "zfs", "ntfs", "ntfs3", "fuseblk", "exfat", "vfat"}
+
+SALUTE = "/run/cruscotto-pc/dischi.json"  # lo scrive salute-dischi.py, che gira con i permessi di amministratore
 
 PAGINA, TIC = os.sysconf("SC_PAGE_SIZE"), os.sysconf("SC_CLK_TCK")
 
@@ -52,10 +58,78 @@ def _leggi_numero(percorso):
         return None
 
 
+def _esegui(*comando, **opz):
+    """Testo scritto dal comando, o None se manca, fallisce o non finisce in tempo."""
+    try:
+        p = subprocess.run(comando, timeout=opz.get("attesa", 10), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL, env=dict(os.environ, LC_ALL="C"))
+        return p.stdout.decode(errors="replace") if p.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _indirizzo(testo):
+    """L'indirizzo scritto da ss, senza parentesi, scheda di rete e prefisso IPv4 dentro IPv6."""
+    testo = testo.strip("[]").split("%")[0].strip("[]")
+    return testo[7:] if testo.startswith("::ffff:") else testo
+
+
+def _di_internet(ip):
+    try:
+        return ipaddress.ip_address(ip).is_global
+    except ValueError:
+        return False
+
+
+def _programma(testo):
+    """(nome, pid) da users:(("nome",pid=1,fd=2)); vuoto per i processi di altri utenti."""
+    m = re.search(r'\(\("(.*?)",pid=(\d+)', testo)
+    return (m.group(1), int(m.group(2))) if m else ("", None)
+
+
+def leggi_porte(testo):
+    """Porte in ascolto da «ss -lntup». Esposta = raggiungibile da altri computer, firewall permettendo."""
+    porte = {}
+    for riga in testo.splitlines():
+        m = re.match(r"(tcp|udp)\s+\S+\s+\d+\s+\d+\s+(\S+):(\d+)\s+\S+\s*(.*)", riga)
+        if not m:
+            continue
+        ip, porta = _indirizzo(m.group(2)), int(m.group(3))
+        p = porte.setdefault((m.group(1), porta), {"proto": m.group(1), "porta": porta, "prog": "", "esposta": False})
+        p["prog"] = p["prog"] or _programma(m.group(4))[0]
+        p["esposta"] = p["esposta"] or not (ip.startswith("127.") or ip == "::1")
+    for p in porte.values():
+        if not p["prog"]:
+            try:
+                p["servizio"] = socket.getservbyport(p["porta"], p["proto"])
+            except OSError:
+                pass
+    return sorted(porte.values(), key=lambda p: (not p["esposta"], p["proto"], p["porta"]))
+
+
+def leggi_collegamenti(testo):
+    """Collegamenti aperti da «ss -tuinp state established»: programma, indirizzi e byte passati finora."""
+    esito = []
+    for riga in testo.splitlines():
+        m = re.match(r"(?:(?:tcp|udp)\s+)?(?:ESTAB\s+)?\d+\s+\d+\s+(\S+):(\d+)\s+(\S+):(\d+)\s*(.*)", riga)
+        if m:
+            nome, pid = _programma(m.group(5))
+            esito.append({"chiave": m.group(1, 2, 3, 4), "ip": _indirizzo(m.group(3)), "porta": int(m.group(4)),
+                          "qui": int(m.group(2)), "prog": nome, "pid": pid, "su": 0, "giu": 0})
+        elif esito and riga[:1].isspace():
+            v = dict(re.findall(r"(bytes_sent|bytes_acked|bytes_received):(\d+)", riga))
+            esito[-1]["su"] = int(v.get("bytes_sent", v.get("bytes_acked", 0)))
+            esito[-1]["giu"] = int(v.get("bytes_received", 0))
+    return esito
+
+
 class Raccolta:
     def __init__(self, processi=True):
         self.con_processi = processi
         self.guasti, self.ora_guasti = None, 0
+        self.nato, self.lavori, self.esiti, self.ricordi = time.monotonic(), {}, {}, {}
+        self.byte_prima, self.ora_rete, self.rete_pid = {}, 0, {}
+        self.io_prima, self.senza_io = {}, set()
         self.prima, self.tempi = None, self._tempi_cpu()
         self.nuclei = len(self.tempi) or 1
         self.tic, self.noti, self.ora_proc = {}, {}, 0
@@ -164,6 +238,156 @@ class Raccolta:
                                "libero": libero, "perc": round(usato / max(1, usato + libero) * 100, 1)})
         return dischi
 
+    def _ogni(self, nome, secondi, funzione):
+        """Ciò che cambia lentamente si rilegge solo ogni tanto."""
+        ora = time.monotonic()
+        if nome not in self.ricordi or ora - self.ricordi[nome][0] >= secondi:
+            self.ricordi[nome] = (ora, funzione())
+        return self.ricordi[nome][1]
+
+    def _sottofondo(self, nome, secondi, funzione, dopo=0):
+        """Come _ogni, ma senza far aspettare la lettura: intanto vale l'ultimo esito. dopo = secondi dall'avvio."""
+        ora = time.monotonic()
+        if ora - self.nato >= dopo and (nome not in self.lavori or ora - self.lavori[nome] >= secondi):
+            self.lavori[nome] = float("inf")  # in corso
+
+            def lavora():
+                try:
+                    self.esiti[nome] = funzione()
+                except Exception:  # un dato in meno, non un cruscotto fermo
+                    self.esiti[nome] = None
+                self.lavori[nome] = time.monotonic()
+            threading.Thread(target=lavora, daemon=True).start()
+        return self.esiti.get(nome, {"attesa": True})
+
+    @staticmethod
+    def _pressione():
+        """Percentuale di tempo, negli ultimi 10 secondi, in cui qualcosa aspettava. None se il kernel non lo misura."""
+        esito = {}
+        for nome in ("cpu", "memory", "io"):
+            m = re.search(r"some avg10=([\d.]+)", _leggi("/proc/pressure/" + nome) or "")
+            if m:
+                esito[nome] = float(m.group(1))
+        return esito or None
+
+    @staticmethod
+    def _salute():
+        """Salute dei dischi. I dati SMART ci sono solo dove è installato il pacchetto cruscotto-pc."""
+        try:
+            with open(SALUTE) as f:
+                smart = json.load(f)
+            if time.time() - smart["ora"] > 3 * 3600:
+                smart = None
+        except (OSError, ValueError, KeyError, TypeError):
+            smart = None
+        dischi = []
+        for d in sorted(os.listdir("/sys/block") if os.path.isdir("/sys/block") else []):
+            if not re.match(r"(sd[a-z]+|hd[a-z]|vd[a-z]+|nvme\d+n\d+|mmcblk\d+)$", d):
+                continue
+            base = "/sys/block/" + d + "/device/"
+            voce = {"nome": d, "modello": _leggi(base + "model") or _leggi(base + "name") or "",
+                    "scheda": _leggi(base + "type") == "SD"}
+            voce.update((smart or {}).get("dischi", {}).get(d, {}))
+            dischi.append(voce)
+        errori = [_leggi_numero(f) for f in glob.glob("/sys/fs/ext4/*/errors_count")]
+        errori = [e for e in errori if e is not None]
+        return {"dischi": dischi, "errori": sum(errori) if errori else None, "smart": smart is not None}
+
+    @staticmethod
+    def _aggiornamenti():
+        """Simula l'aggiornamento: non scarica e non installa nulla. None dove non c'è apt."""
+        testo = _esegui("nice", "-n", "19", "apt-get", "-s", "-o", "Debug::NoLocking=true", "upgrade", attesa=120)
+        if testo is None:
+            return None
+        righe = [r for r in testo.splitlines() if r.startswith("Inst ")]
+        date = []
+        for f in glob.glob("/var/lib/apt/lists/*_*Release") + ["/var/lib/apt/periodic/update-success-stamp"]:
+            try:
+                date.append(os.stat(f).st_mtime)
+            except OSError:
+                pass
+        return {"totale": len(righe), "sicurezza": sum(bool(re.search("security", r, re.I)) for r in righe),
+                "elenco": max(date) if date else None}
+
+    @staticmethod
+    def _container():
+        """Container Docker e Podman visibili a questo utente. None se non ce ne sono o non si possono leggere."""
+        elenco, letto = [], False
+        for prog in ("docker", "podman"):
+            if prog == "podman" and not os.path.isdir(os.path.expanduser("~/.local/share/containers")):
+                continue  # mai usato: interrogarlo creerebbe le sue cartelle
+            testo = _esegui(prog, "ps", "-a", "--format", "{{.Names}}|{{.Status}}", attesa=20)
+            if testo is None:
+                continue
+            letto = True
+            for riga in testo.splitlines():
+                nome, _, stato = riga.partition("|")
+                elenco.append({"nome": nome[:60], "stato": stato[:80], "attivo": stato.startswith("Up"),
+                               "male": "unhealthy" in stato or "Restarting" in stato or
+                               # finito male da poco: quelli fermi da giorni sono lì di proposito
+                               bool(re.match(r"Exited \((?!0\)|130\)|137\)|143\)).*(second|minute|hour)", stato))})
+        return elenco if letto else None
+
+    @staticmethod
+    def _batteria():
+        for b in glob.glob("/sys/class/power_supply/BAT*"):
+            carica = _leggi_numero(b + "/capacity")
+            if carica is not None:
+                piena, nuova = [next((n for n in (_leggi_numero(b + "/" + t + s) for t in ("energy", "charge")) if n), None)
+                                for s in ("_full", "_full_design")]
+                return {"perc": carica, "salute": round(min(100, piena / nuova * 100)) if piena and nuova else None,
+                        "cicli": _leggi_numero(b + "/cycle_count") or None}
+        return None
+
+    def _sicurezza(self):
+        """Porte aperte, chi è collegato, collegamenti verso Internet. Nomi e persone solo se i processi sono attivi."""
+        con = self.con_processi
+        porte = _esegui("ss", "-lntup" if con else "-lntu")
+        esito = {"porte": leggi_porte(porte) if porte is not None else None, "sessioni": None, "esterne": None}
+        if not con:
+            return esito
+        esito["sessioni"] = []
+        for riga in (_esegui("who") or "").splitlines():
+            m = re.match(r"(\S+)\s+(\S+)\s+(.*?)(?:\s+\((.*)\))?$", riga)
+            if m:
+                esito["sessioni"].append({"utente": m.group(1), "dove": m.group(2), "da": m.group(4) or ""})
+        testo = _esegui("ss", "-tuinp", "state", "established")
+        if testo is None:
+            return esito
+        aperti, ora, gruppi, per_pid, byte = leggi_collegamenti(testo), time.monotonic(), {}, {}, {}
+        ascolto = {p["porta"] for p in esito["porte"] or [] if p["proto"] == "tcp"}
+        dt = ora - self.ora_rete if self.ora_rete else 0
+        for c in aperti:
+            byte[c["chiave"]] = (c["giu"], c["su"])
+            if c["pid"] and dt:
+                g0, s0 = self.byte_prima.get(c["chiave"], (0, 0))  # se è nuovo conta per intero
+                v = per_pid.setdefault(c["pid"], [0, 0])
+                v[0] += max(0, c["giu"] - g0) / dt
+                v[1] += max(0, c["su"] - s0) / dt
+            if _di_internet(c["ip"]):
+                entra = c["qui"] in ascolto
+                k = (c["prog"], c["ip"], c["qui"] if entra else c["porta"], entra)
+                gruppi[k] = gruppi.get(k, 0) + 1
+        self.byte_prima, self.ora_rete, self.rete_pid = byte, ora, per_pid
+        esito["esterne"] = [{"prog": k[0], "ip": k[1], "porta": k[2], "entra": k[3], "n": n}
+                            for k, n in sorted(gruppi.items(), key=lambda x: (not x[0][3], -x[1], x[0]))][:60]
+        return esito
+
+    def _io(self, pid, chiave, dt):
+        """Byte al secondo letti e scritti sul disco. Il kernel li mostra solo per i propri processi."""
+        if chiave in self.senza_io:
+            return None
+        try:
+            with open("/proc/%s/io" % pid) as f:
+                v = dict(r.split(": ") for r in f.read().splitlines())
+            ora = (int(v["read_bytes"]), int(v["write_bytes"]))
+        except (OSError, ValueError, KeyError):
+            self.senza_io.add(chiave)
+            return None
+        prima = self.io_prima.get(chiave, ora)
+        self.io_prima[chiave] = ora
+        return [max(0, a - b) / dt for a, b in zip(ora, prima)]
+
     def _processi(self):
         """Legge /proc/<pid>/stat direttamente: costa molto meno di psutil su centinaia di processi."""
         elenco, tic, ora = [], {}, time.monotonic()
@@ -185,11 +409,19 @@ class Raccolta:
                 self.noti[chiave] = (nome, gruppo(nome, nucleo))
             nome, gr = self.noti[chiave]
             prima = self.tic.get(chiave, usati)
-            elenco.append({"pid": int(pid), "padre": padre, "nome": nome, "gruppo": gr,
-                           "nato": nato, "ram": int(v[21]) * PAGINA,
-                           "cpu": round((usati - prima) / TIC / dt / self.nuclei * 100, 1)})
+            voce = {"pid": int(pid), "padre": padre, "nome": nome, "gruppo": gr, "nato": nato, "ram": int(v[21]) * PAGINA,
+                    "cpu": round((usati - prima) / TIC / dt / self.nuclei * 100, 1)}
+            io = None if nucleo else self._io(pid, chiave, dt)
+            if io and sum(io) >= 1:
+                voce["disco"] = [round(x) for x in io]
+            rete = self.rete_pid.get(voce["pid"])
+            if rete and sum(rete) >= 1:
+                voce["rete"] = [round(x) for x in rete]
+            elenco.append(voce)
         self.tic, self.ora_proc = tic, ora
         self.noti = {k: n for k, n in self.noti.items() if k in tic}
+        self.io_prima = {k: n for k, n in self.io_prima.items() if k in tic}
+        self.senza_io &= set(tic)
         return elenco
 
     @staticmethod
@@ -246,20 +478,22 @@ class Raccolta:
         for f in sorted(glob.glob("/sys/class/drm/card*/gt_act_freq_mhz")):
             gpu = {"mhz": _leggi_numero(f)}
             break
-        batteria = None
-        for b in glob.glob("/sys/class/power_supply/BAT*"):
-            if _leggi_numero(b + "/capacity") is not None:
-                batteria = {"perc": _leggi_numero(b + "/capacity")}
-                break
+        # Gli aggiornamenti partono dopo 20 secondi: i controlli brevi dell'app Android non li fanno mai.
+        aggiornamenti = self._sottofondo("aggiornamenti", 6 * 3600, self._aggiornamenti, 20)
+        if aggiornamenti and "totale" in aggiornamenti:
+            aggiornamenti = dict(aggiornamenti, riavvio=os.path.exists("/var/run/reboot-required"))
+        sicurezza = self._sottofondo("sicurezza", 5, self._sicurezza)
         elenco = self._processi() if self.con_processi else None
         return {
             "ora": time.time(), "avvio": _accensione(), "carico": os.getloadavg()[0],
             "cpu": {"perc": round(sum(nuclei) / len(nuclei), 1), "nuclei": nuclei, "mhz": self._mhz()},
             "ram": self._memoria(),
             "rete": {"giu": giu, "su": su, "connessioni": self._connessioni()},
-            "disco": {"letti": letti, "scritti": scritti}, "dischi": self._dischi(),
-            "temp": self._temperatura(), "gpu": gpu, "batteria": batteria, "processi": elenco,
-            "guasti": self._servizi_guasti(), "solaLettura": self._sola_lettura(),
+            "disco": {"letti": letti, "scritti": scritti}, "dischi": self._ogni("dischi", 10, self._dischi),
+            "temp": self._temperatura(), "gpu": gpu, "batteria": self._ogni("batteria", 30, self._batteria), "processi": elenco,
+            "guasti": self._servizi_guasti(), "solaLettura": self._ogni("solaLettura", 10, self._sola_lettura),
+            "pressione": self._pressione(), "salute": self._ogni("salute", 60, self._salute), "sicurezza": sicurezza,
+            "aggiornamenti": aggiornamenti, "container": self._sottofondo("container", 30, self._container),
             "nProcessi": len(elenco) if elenco is not None else sum(map(str.isdigit, os.listdir("/proc"))),
         }
 
@@ -311,8 +545,15 @@ def agente():
     threading.Thread(target=ascolta, daemon=True).start()
     r = Raccolta(stato["processi"])
     time.sleep(0.6)  # non interrompibile: serve un intervallo vero per misurare la CPU
+    costo = 0
     while True:
         sveglia.clear()
+        attesa = max(1, stato["intervallo"])
         if not stato.get("pausa"):
-            scrivi({"dati": r.leggi()})
-        sveglia.wait(max(1, stato["intervallo"]))
+            inizio = time.process_time()
+            d = r.leggi()
+            # Sui PC lenti si rallenta da soli: la lettura non deve occupare più di un decimo di una CPU.
+            attesa = d["ogni"] = min(30, max(attesa, round(costo * 10)))
+            scrivi({"dati": d})
+            costo = time.process_time() - inizio
+        sveglia.wait(attesa)

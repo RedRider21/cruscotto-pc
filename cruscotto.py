@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 RedRider21
 """Cruscotto PC: finestra locale (GTK + WebKit). Nessun server, nessuna porta aperta."""
 import json
 import os
@@ -13,12 +15,15 @@ import grafica  # per primo: decide la versione di GTK
 from gi.repository import Gio, GLib
 from grafica import CONFIG, Gdk, Gtk, WebKit
 from raccolta import Raccolta, dettaglio
+from storico import Storico
 
 QUI = os.path.dirname(os.path.abspath(__file__))
 AVVIO = os.path.join(GLib.get_user_config_dir(), "autostart", "cruscotto-pc.desktop")
 BASE = {"tema": "scuro", "intervallo": 2, "fluidita": 12, "nucleo": False, "notifiche": True,
         "suono": False, "gtk": 0,
         "cpu": 90, "ram": 90, "temp": 85, "disco": 90, "swap": 80, "processo": 90, "minuti": 5, "invio": 10}
+STORICO = os.path.join(os.path.dirname(CONFIG) if os.environ.get("CRUSCOTTO_CONFIG") else
+                       os.path.join(GLib.get_user_data_dir(), "cruscotto-pc"), "storico.sqlite")
 MAX_RIGA = 8 * 1024 * 1024
 LIMITI = {"intervallo": (1, 30), "fluidita": (0, 60), "cpu": (10, 100), "ram": (10, 100),
           "temp": (30, 110), "disco": (10, 100), "swap": (10, 100), "processo": (10, 1600),
@@ -163,7 +168,7 @@ class Remoto:
                     m = json.loads(riga)
                     if isinstance(m.get("dati"), dict):
                         ricevuti = True
-                        GLib.idle_add(self.padrone.invia, "dati", {"id": self.pc["id"], "d": m["dati"]})
+                        GLib.idle_add(self.padrone.ricevi, self.pc["id"], m["dati"])
                     elif isinstance(m.get("dettaglio"), dict):
                         GLib.idle_add(self.padrone.invia, "dettaglio", {**m["dettaglio"], "id": self.pc["id"]})
             except (OSError, ValueError, AttributeError):
@@ -203,6 +208,7 @@ class Cruscotto:
         self.avvisa, self.riavvia = avvisa, riavvia
         self.sveglia, self.chiuso, self.pausa = threading.Event(), False, False
         self.remoti, self.avviato = {}, False
+        self.storico = Storico(STORICO)
         gestore = WebKit.UserContentManager()
         gestore.register_script_message_handler("cruscotto")
         gestore.connect("script-message-received::cruscotto", self._messaggio)
@@ -224,6 +230,16 @@ class Cruscotto:
             grafica.esegui(self.vista, f"{funzione}({json.dumps(dati)})")
         return False
 
+    def ricevi(self, chi, dati):
+        if not self.chiuso:
+            self.storico.aggiungi(chi, dati)
+            self.invia("dati", {"id": chi, "d": dati})
+        return False
+
+    def nascondi(self, si):
+        """Finestra ridotta a icona o coperta: si continua a controllare, ma senza disegnare."""
+        self.invia("nascondi", si)
+
     def _allinea(self):
         """Avvia, ferma o riavvia i collegamenti secondo l'elenco dei PC."""
         voluti = {p["id"]: p for p in self.config["pc"]}
@@ -238,7 +254,7 @@ class Cruscotto:
 
     def _manda_config(self):
         self.invia("impostazioni", {**self.config, "avvio": os.path.exists(AVVIO), "nomePc": socket.gethostname(),
-                                      "gtkInUso": grafica.GTK, "gtkPossibili": grafica.POSSIBILI})
+                                      "storico": True, "gtkInUso": grafica.GTK, "gtkPossibili": grafica.POSSIBILI})
 
     def _messaggio(self, _g, messaggio):
         try:
@@ -279,6 +295,8 @@ class Cruscotto:
                 self.invia("dettaglio", {**dettaglio(pid), "id": chi})
             elif chi in self.remoti:
                 self.remoti[chi].comando({"dettaglio": pid})
+        elif azione == "storico" and isinstance(m.get("dati"), dict):
+            self.invia("storico", self.storico.leggi(str(m["dati"].get("id")), m["dati"].get("ore")))
         elif azione == "avviso":
             if self.avvisa and self.config["notifiche"]:
                 self.avvisa(str(m.get("dati"))[:300])
@@ -292,7 +310,7 @@ class Cruscotto:
             self.sveglia.clear()
             if not self.pausa:
                 try:
-                    GLib.idle_add(self.invia, "dati", {"id": "locale", "d": raccolta.leggi()})
+                    GLib.idle_add(self.ricevi, "locale", raccolta.leggi())
                 except Exception as e:  # una lettura fallita non deve fermare il cruscotto
                     GLib.idle_add(self.invia, "statoPc", {"id": "locale", "stato": "errore", "testo": f"{type(e).__name__}: {e}"})
             self.sveglia.wait(self.config["intervallo"])
@@ -301,6 +319,7 @@ class Cruscotto:
         self.chiuso = True
         for r in self.remoti.values():
             r.ferma()
+        self.storico.chiudi()
         self.sveglia.set()
 
 
@@ -315,11 +334,12 @@ class Programma(Gtk.Application):
             return
         self.finestra = Gtk.ApplicationWindow(application=self, title="Cruscotto PC")
         self.finestra.set_icon_name("cruscotto-pc")
-        self.finestra.set_default_size(1500, 940)
+        self.finestra.set_default_size(1500, 1040)
         c = Cruscotto(self._notifica, self._riavvia)
         self.finestra.connect("destroy", lambda *_: c.chiudi())
         grafica.tasto_f11(self.finestra)
         grafica.mostra(self.finestra, c.vista)
+        grafica.quando_nascosta(self.finestra, c.nascondi)
 
     def _riavvia(self):
         """Chiude la finestra; il programma riparte da capo con l'altra versione di GTK."""
