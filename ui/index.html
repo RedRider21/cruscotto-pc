@@ -45,6 +45,8 @@
   <label>… per almeno (minuti)<input type="number" name="minuti" min="1" max="120" required></label>
   <label>Invio continuo in rete oltre (MB/s)<input type="number" name="invio" min="1" max="1000" required></label>
   <h4>Comportamento</h4>
+  <label>Grafica della finestra<select name="gtk"><option value="0">Automatica</option><option value="4">GTK 4</option><option value="3">GTK 3, più leggera</option></select></label>
+  <p class="aiuto" id="notaGtk"></p>
   <label>Notifica sul desktop oltre soglia<input type="checkbox" name="notifiche"></label>
   <label>Suono all'avviso<input type="checkbox" name="suono"></label>
   <label>Mostra i processi del nucleo Linux<input type="checkbox" name="nucleo"></label>

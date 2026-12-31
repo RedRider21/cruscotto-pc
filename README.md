@@ -12,6 +12,8 @@ Funziona tutto in locale: nessun server, nessuna porta aperta, nessun dato invia
 | Telefono Android 8 o successivo | Copiare `cruscotto-pc-VERSIONE.apk` sul telefono e aprirlo: vedi «Sul telefono» |
 | Windows, macOS, iPhone | Non supportati |
 
+La finestra usa GTK 4, o GTK 3 sui sistemi che non lo hanno. Con entrambi installati si sceglie da **Impostazioni → Grafica della finestra**: il cruscotto si riavvia da solo.
+
 Per togliere il pacchetto: `sudo apt remove cruscotto-pc`. `F11` mette e toglie lo schermo intero.
 
 ## Più PC
@@ -90,7 +92,7 @@ Sul PC gli avvisi funzionano mentre il cruscotto è aperto, anche ridotto a icon
 Tutte dal pulsante **Impostazioni**: frequenza di lettura, fluidità, soglie, notifiche, processi del nucleo, apertura all'accesso.
 Si salvano in `~/.config/cruscotto-pc.json`.
 
-Per consumare meno: fluidità 0 e lettura ogni 5 secondi.
+Per consumare meno: fluidità 0 e lettura ogni 5 secondi. Con GTK 4 le animazioni costano circa il doppio che con GTK 3 (misurato su Mint 21.3, GTK 4.6); a fluidità 0 la differenza è minima.
 
 ## Limiti
 
@@ -104,12 +106,14 @@ Per consumare meno: fluidità 0 e lettura ogni 5 secondi.
 
 `android/` contiene l'app: riusa `raccolta.py` e `ui/`, copiati durante la costruzione. `android/costruisci.sh` crea l'APK in `pacchetti/` (servono Java 17, SDK Android 36 e Gradle 8.13). **`android/firma/` non è nel git e va conservata:** senza quella firma il telefono non accetta gli aggiornamenti. `android/icona.py` ridisegna l'icona per PC e telefono.
 
-`raccolta.py` legge i dati (anche sui PC remoti), `cruscotto.py` apre la finestra e gestisce i collegamenti, `ui/` contiene l'interfaccia, `pacchetto.sh` crea `.deb` e zip in `pacchetti/`.
+`raccolta.py` legge i dati (anche sui PC remoti), `cruscotto.py` apre la finestra e gestisce i collegamenti, `grafica.py` sceglie fra GTK 4 e GTK 3, `ui/` contiene l'interfaccia, `pacchetto.sh` crea `.deb` e zip in `pacchetti/`.
 
     python3 -W ignore prova.py          # finestra, dati, impostazioni (serve python3-psutil)
     python3 -W ignore prova_rete.py     # PC remoti, con un sostituto di ssh
     python3 -W ignore prova_avvisi.py   # anomalie simulate
     python3 android/prova_android.py    # app su un emulatore, con un vero server SSH (leggere le note nel file)
     python3 android/prova_guardia.py    # avvisi ad app chiusa, stesso emulatore
+
+Con `CRUSCOTTO_GTK=3` o `CRUSCOTTO_GTK=4` davanti al comando si forza la grafica: serve per provarle entrambe, o se una non si apre.
 
 Le prove usano impostazioni a parte e non toccano quelle vere.

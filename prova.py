@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prova del cruscotto vero in una finestra fuori schermo, con impostazioni a parte.
+"""Prova del cruscotto vero in una finestra, con impostazioni a parte. Per non vederla: xvfb-run -a python3 prova.py
 Uso: prova.py [cartella per le immagini]"""
 import json
 import os
@@ -12,8 +12,9 @@ os.environ["CRUSCOTTO_CONFIG"] = os.path.join(lavoro, "config.json")
 os.environ["XDG_CONFIG_HOME"] = lavoro
 import cruscotto as c  # noqa: E402
 import psutil  # noqa: E402
-from gi.repository import GLib, Gtk, WebKit2  # noqa: E402
+from gi.repository import GLib  # noqa: E402
 
+CICLO = GLib.MainContext.default()
 foto = sys.argv[1] if len(sys.argv) > 1 else None
 esiti, avvisi = [], []
 
@@ -26,15 +27,15 @@ def ok(nome, vero, nota=""):
 def attendi(sec):
     fine = time.time() + sec
     while time.time() < fine:
-        if Gtk.events_pending():
-            Gtk.main_iteration()
+        if CICLO.pending():
+            CICLO.iteration(False)
         else:
             time.sleep(.005)
 
 
 def js(codice):
     out = []
-    p.vista.run_javascript(f"JSON.stringify({codice})", None, lambda v, r: out.append(v.run_javascript_finish(r).get_js_value().to_string()))
+    c.grafica.esegui(p.vista, f"JSON.stringify({codice})", out.append)
     limite = time.time() + 8
     while not out:
         if time.time() > limite:
@@ -47,22 +48,18 @@ def scatta(nome):
     if not foto:
         return
     fatto = []
-
-    def finito(v, r):
-        v.get_snapshot_finish(r).write_to_png(os.path.join(foto, nome))
-        fatto.append(1)
-    p.vista.get_snapshot(WebKit2.SnapshotRegion.VISIBLE, WebKit2.SnapshotOptions.NONE, None, finito)
+    c.grafica.fotografa(p.vista, os.path.join(foto, nome), lambda: fatto.append(1))
     limite = time.time() + 8
     while not fatto and time.time() < limite:
         attendi(.05)
 
 
 ok("impostazioni fuori limite corrette", c.pulisci({"cpu": 999, "tema": "x", "intervallo": 0}) == {**c.BASE, "pc": [], "cpu": 100, "intervallo": 1})
-f = Gtk.OffscreenWindow()
+f = c.Gtk.Window()
 f.set_default_size(1500, 940)
 p = c.Cruscotto(avvisi.append)
-f.add(p.vista)
-f.show_all()
+c.grafica.mostra(f, p.vista)
+print("GTK", c.grafica.GTK)
 attendi(1.5)
 js("(window.errori=[],addEventListener('error',e=>errori.push(e.message)),1)")
 attendi(7.5)
@@ -106,8 +103,9 @@ ok("ripresa", js("storia.length") > n)
 io = psutil.Process()
 tutti = [io] + io.children(recursive=True)
 [q.cpu_percent() for q in tutti]
-GLib.timeout_add(6000, Gtk.main_quit)
-Gtk.main()
+fine = GLib.MainLoop()
+GLib.timeout_add(6000, fine.quit)
+fine.run()
 print("costo: CPU %.1f%% del PC, RAM %d MB" % (sum(q.cpu_percent() for q in tutti) / psutil.cpu_count(), sum(q.memory_info().rss for q in tutti) / 1048576))
 ok("nessuna porta aperta", not [k for q in tutti for k in q.connections("inet")])
 ok("nessun errore JavaScript", js("errori") == [], js("errori"))

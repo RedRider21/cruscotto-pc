@@ -88,7 +88,7 @@ window.indietro = () => { const d = document.querySelector('dialog[open]'); if (
 /* ---- comandi e impostazioni ---- */
 const comandi = document.querySelector('.comandi'); comandi.prepend(Object.assign(bottone('‹ Tutti i PC', () => apri('tutti')), {id: 'bIndietro'}));
 comandi.append(Object.assign(bottone('Chiave', () => manda('chiave')), {id: 'bChiave'}));
-for (const n of ['notifiche', 'nucleo', 'avvio']) F.elements[n].closest('label').remove();
+$('notaGtk').remove(); for (const n of ['notifiche', 'nucleo', 'avvio', 'gtk']) F.elements[n].closest('label').remove();
 { const l = el('label', '', 'Sblocco con impronta o PIN del telefono'), i = el('input'); i.type = 'checkbox'; i.name = 'blocco'; l.append(i); F.elements.suono.closest('label').after(l); }
 /* ---- avvisi ad app chiusa ---- */
 {

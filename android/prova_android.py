@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Prova dell'app su un emulatore acceso (o un telefono in debug), con un vero server SSH su 127.0.0.1:22022.
 Serve la versione di prova (./costruisci.sh assembleDebug) e il server preparato da ./prepara_prova.sh.
+Emulatore appena acceso: aspettare che il carico scenda sotto 3, altrimenti tocchi e tasti si perdono.
 ATTENZIONE: azzera i dati dell'app e imposta il PIN 1234 sull'emulatore: non usarla sul telefono vero.
 Uso: prova_android.py [cartella per le immagini]"""
 import asyncio

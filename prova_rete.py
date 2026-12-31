@@ -31,9 +31,10 @@ def modo(testo):
 
 modo("Host key verification failed.")
 import cruscotto as c  # noqa: E402
-from gi.repository import Gtk, WebKit2  # noqa: E402
+from gi.repository import GLib  # noqa: E402
 import json  # noqa: E402
 
+CICLO = GLib.MainContext.default()
 foto = sys.argv[1] if len(sys.argv) > 1 else None
 esiti, avvisi = [], []
 
@@ -46,15 +47,15 @@ def ok(nome, vero, nota=""):
 def attendi(sec):
     fine = time.time() + sec
     while time.time() < fine:
-        if Gtk.events_pending():
-            Gtk.main_iteration()
+        if CICLO.pending():
+            CICLO.iteration(False)
         else:
             time.sleep(.005)
 
 
 def js(codice):
     out, limite = [], time.time() + 8
-    p.vista.run_javascript(f"JSON.stringify({codice})", None, lambda v, r: out.append(v.run_javascript_finish(r).get_js_value().to_string()))
+    c.grafica.esegui(p.vista, f"JSON.stringify({codice})", out.append)
     while not out:
         if time.time() > limite:
             sys.exit("la pagina non risponde: " + codice)
@@ -74,8 +75,7 @@ def aspetta(codice, sec):
 def scatta(nome):
     if foto:
         fatto, limite = [], time.time() + 8
-        p.vista.get_snapshot(WebKit2.SnapshotRegion.VISIBLE, WebKit2.SnapshotOptions.NONE, None,
-                             lambda v, r: (v.get_snapshot_finish(r).write_to_png(os.path.join(foto, nome)), fatto.append(1)))
+        c.grafica.fotografa(p.vista, os.path.join(foto, nome), lambda: fatto.append(1))
         while not fatto and time.time() < limite:
             attendi(.05)
 
@@ -86,11 +86,11 @@ for cattivo in ("-oProxyCommand=x", "a b", "x;id", "u@-h", "$(id)", ""):
 ok("indirizzi pericolosi rifiutati", len(esiti) == 0)
 io = getpass.getuser() + "@127.0.0.1"
 c.scrivi_config(c.pulisci({"intervallo": 1, "pc": [{"nome": "Server prova", "indirizzo": io, "porta": porta, "processi": True}]}))
-f = Gtk.OffscreenWindow()
+f = c.Gtk.Window()
 f.set_default_size(1500, 940)
 p = c.Cruscotto(avvisi.append)
-f.add(p.vista)
-f.show_all()
+c.grafica.mostra(f, p.vista)
+print("GTK", c.grafica.GTK)
 attendi(1.5)
 js("(window.errori=[],addEventListener('error',e=>errori.push(e.message)),1)")
 R = f"pc.get({json.dumps(io + '#' + str(porta))})"

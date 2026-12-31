@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")"
 V=$(cat VERSIONE); T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 umask 022; mkdir -p pacchetti
-P="cruscotto.py raccolta.py avvia.sh README.md VERSIONE icona.svg"
+P="cruscotto.py grafica.py raccolta.py avvia.sh README.md VERSIONE icona.svg"
 D=$T/deb; A=$D/usr/share/cruscotto-pc
 mkdir -p "$A" "$D/DEBIAN" "$D/usr/bin" "$D/usr/share/applications" "$D/usr/share/icons/hicolor/scalable/apps"
 cp $P "$A"; cp -r ui "$A"; cp icona.svg "$D/usr/share/icons/hicolor/scalable/apps/cruscotto-pc.svg"
@@ -23,7 +23,7 @@ Package: cruscotto-pc
 Version: $V
 Architecture: all
 Maintainer: Cruscotto PC <cruscotto-pc@localhost>
-Depends: python3 (>= 3.8), python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1 | gir1.2-webkit2-4.0
+Depends: python3 (>= 3.8), python3-gi, gir1.2-webkit-6.0 | gir1.2-webkit2-4.1 | gir1.2-webkit2-4.0
 Recommends: openssh-client
 Section: utils
 Priority: optional

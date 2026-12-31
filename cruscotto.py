@@ -9,23 +9,15 @@ import sys
 import tempfile
 import threading
 
-import gi
-
-gi.require_version("Gtk", "3.0")
-gi.require_version("Gdk", "3.0")  # senza, con GTK 4 installato Python caricherebbe quella
-try:
-    gi.require_version("WebKit2", "4.1")
-except ValueError:
-    gi.require_version("WebKit2", "4.0")
-from gi.repository import Gdk, Gio, GLib, Gtk, WebKit2  # noqa: E402
-
-from raccolta import Raccolta, dettaglio  # noqa: E402
+import grafica  # per primo: decide la versione di GTK
+from gi.repository import Gio, GLib
+from grafica import CONFIG, Gdk, Gtk, WebKit
+from raccolta import Raccolta, dettaglio
 
 QUI = os.path.dirname(os.path.abspath(__file__))
-CONFIG = os.environ.get("CRUSCOTTO_CONFIG") or os.path.join(GLib.get_user_config_dir(), "cruscotto-pc.json")
 AVVIO = os.path.join(GLib.get_user_config_dir(), "autostart", "cruscotto-pc.desktop")
 BASE = {"tema": "scuro", "intervallo": 2, "fluidita": 12, "nucleo": False, "notifiche": True,
-        "suono": False,
+        "suono": False, "gtk": 0,
         "cpu": 90, "ram": 90, "temp": 85, "disco": 90, "swap": 80, "processo": 90, "minuti": 5, "invio": 10}
 MAX_RIGA = 8 * 1024 * 1024
 LIMITI = {"intervallo": (1, 30), "fluidita": (0, 60), "cpu": (10, 100), "ram": (10, 100),
@@ -43,6 +35,8 @@ def pulisci(dati):
     for k in ("nucleo", "notifiche", "suono"):
         if isinstance(dati.get(k), bool):
             esito[k] = dati[k]
+    if dati.get("gtk") in (3, 4):
+        esito["gtk"] = int(dati["gtk"])
     for k, (minimo, massimo) in LIMITI.items():
         v = dati.get(k)
         if isinstance(v, (int, float)) and not isinstance(v, bool):
@@ -199,21 +193,21 @@ class Remoto:
 
 
 class Cruscotto:
-    def __init__(self, avvisa=None):
+    def __init__(self, avvisa=None, riavvia=None):
         self.config = leggi_config()
-        self.avvisa = avvisa
+        self.avvisa, self.riavvia = avvisa, riavvia
         self.sveglia, self.chiuso, self.pausa = threading.Event(), False, False
         self.remoti, self.avviato = {}, False
-        gestore = WebKit2.UserContentManager()
+        gestore = WebKit.UserContentManager()
         gestore.register_script_message_handler("cruscotto")
         gestore.connect("script-message-received::cruscotto", self._messaggio)
-        self.vista = WebKit2.WebView.new_with_user_content_manager(gestore)
+        self.vista = WebKit.WebView(user_content_manager=gestore)
         self.vista.connect("decide-policy", self._naviga)
         self.vista.connect("context-menu", lambda *_: True)
         self.vista.load_uri(GLib.filename_to_uri(os.path.join(QUI, "ui", "index.html")))
 
     def _naviga(self, _v, decisione, tipo):
-        if tipo != WebKit2.PolicyDecisionType.RESPONSE:
+        if tipo != WebKit.PolicyDecisionType.RESPONSE:
             uri = decisione.get_navigation_action().get_request().get_uri()
             if not uri.startswith("file://"):
                 decisione.ignore()
@@ -222,7 +216,7 @@ class Cruscotto:
 
     def invia(self, funzione, dati):
         if not self.chiuso:
-            self.vista.run_javascript(f"{funzione}({json.dumps(dati)})", None, None)
+            grafica.esegui(self.vista, f"{funzione}({json.dumps(dati)})")
         return False
 
     def _allinea(self):
@@ -238,11 +232,12 @@ class Cruscotto:
                 self.remoti[k] = Remoto(p, self)
 
     def _manda_config(self):
-        self.invia("impostazioni", {**self.config, "avvio": os.path.exists(AVVIO), "nomePc": socket.gethostname()})
+        self.invia("impostazioni", {**self.config, "avvio": os.path.exists(AVVIO), "nomePc": socket.gethostname(),
+                                      "gtkInUso": grafica.GTK, "gtkPossibili": grafica.POSSIBILI})
 
-    def _messaggio(self, _g, risultato):
+    def _messaggio(self, _g, messaggio):
         try:
-            m = json.loads(risultato.get_js_value().to_string())
+            m = json.loads(grafica.testo_messaggio(messaggio))
             azione = m.get("azione")
         except (ValueError, AttributeError):
             return
@@ -263,6 +258,8 @@ class Cruscotto:
                 if voluto != os.path.exists(AVVIO):
                     avvio_automatico(voluto)
                 self._manda_config()
+                if self.riavvia and grafica.scegli(self.config["gtk"]) != grafica.GTK:
+                    self.riavvia()
             except OSError as e:
                 self.invia("nonSalvato", str(e))
             self.sveglia.set()
@@ -305,7 +302,7 @@ class Cruscotto:
 class Programma(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="it.locale.CruscottoPC")
-        self.finestra = None
+        self.finestra, self.da_riavviare = None, False
 
     def do_activate(self):
         if self.finestra:
@@ -314,11 +311,15 @@ class Programma(Gtk.Application):
         self.finestra = Gtk.ApplicationWindow(application=self, title="Cruscotto PC")
         self.finestra.set_icon_name("cruscotto-pc")
         self.finestra.set_default_size(1500, 940)
-        c = Cruscotto(self._notifica)
-        self.finestra.add(c.vista)
+        c = Cruscotto(self._notifica, self._riavvia)
         self.finestra.connect("destroy", lambda *_: c.chiudi())
-        self.finestra.connect("key-press-event", self._tasto)
-        self.finestra.show_all()
+        grafica.tasto_f11(self.finestra)
+        grafica.mostra(self.finestra, c.vista)
+
+    def _riavvia(self):
+        """Chiude la finestra; il programma riparte da capo con l'altra versione di GTK."""
+        self.da_riavviare = True
+        self.finestra.destroy()
 
     def _notifica(self, testo):
         n = Gio.Notification.new("Cruscotto PC")
@@ -326,13 +327,10 @@ class Programma(Gtk.Application):
         n.set_priority(Gio.NotificationPriority.HIGH)
         self.send_notification(None, n)
 
-    def _tasto(self, f, evento):
-        if evento.keyval == 0xFFC8:  # F11
-            pieno = f.get_window().get_state() & 16
-            f.unfullscreen() if pieno else f.fullscreen()
-            return True
-        return False
-
 
 if __name__ == "__main__":
-    sys.exit(Programma().run(sys.argv))
+    programma = Programma()
+    esito = programma.run(sys.argv)
+    if programma.da_riavviare:
+        os.execv(sys.executable, [sys.executable, "-W", "ignore", os.path.abspath(__file__)])
+    sys.exit(esito)
