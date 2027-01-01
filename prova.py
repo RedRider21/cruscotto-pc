@@ -73,6 +73,11 @@ ok("unità scritta una volta sola", js("[suTotale(5e9,16e9),suTotale(5e8,16e9)]"
 v = {q["pid"]: q for q in js("D.processi")}
 io = psutil.Process()
 ok("processi coerenti con psutil", io.pid in v and abs(v[io.pid]["ram"] / io.memory_info().rss - 1) < .2 and v[io.pid]["padre"] == io.ppid() and abs(len(v) - len(psutil.pids())) < 15)
+chiusure = []
+p.esci = lambda: chiusure.append(1)
+js("($('bChiudi').click(),1)")
+attendi(.5)
+ok("il pulsante Chiudi chiude una volta sola", chiusure == [1], chiusure)
 d = js("D")
 ok("disco e temperatura coerenti con psutil", abs(d["dischi"][0]["perc"] - psutil.disk_usage("/").percent) < 1 and abs(d["temp"]["gradi"] - psutil.sensors_temperatures()["coretemp"][0].current) < 20)
 ok("frequenza CPU plausibile", 200 < js("D.cpu.mhz") < 7000, js("D.cpu.mhz"))

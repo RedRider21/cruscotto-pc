@@ -297,6 +297,9 @@ public class Principale extends Activity implements Remoto.Padrone {
                 mandaConfig();
                 aggiorna();
                 break;
+            case "chiudi":
+                finishAndRemoveTask();  // gli avvisi ad app chiusa, se attivi, continuano
+                break;
             case "sblocca":
                 aggiorna();
                 break;

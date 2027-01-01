@@ -203,9 +203,9 @@ class Remoto:
 
 
 class Cruscotto:
-    def __init__(self, avvisa=None, riavvia=None):
+    def __init__(self, avvisa=None, riavvia=None, esci=None):
         self.config = leggi_config()
-        self.avvisa, self.riavvia = avvisa, riavvia
+        self.avvisa, self.riavvia, self.esci = avvisa, riavvia, esci
         self.sveglia, self.chiuso, self.pausa = threading.Event(), False, False
         self.remoti, self.avviato = {}, False
         self.storico = Storico(STORICO)
@@ -284,6 +284,9 @@ class Cruscotto:
             except OSError as e:
                 self.invia("nonSalvato", str(e))
             self.sveglia.set()
+        elif azione == "chiudi":
+            if self.esci:
+                GLib.idle_add(self.esci)  # non da qui: la pagina sta ancora aspettando la risposta
         elif azione == "pausa":
             self.pausa = bool(m.get("dati"))
             for r in self.remoti.values():
@@ -326,7 +329,7 @@ class Cruscotto:
 class Programma(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="it.locale.CruscottoPC")
-        self.finestra, self.da_riavviare = None, False
+        self.finestra, self.cruscotto, self.da_riavviare = None, None, False
 
     def do_activate(self):
         if self.finestra:
@@ -335,11 +338,16 @@ class Programma(Gtk.Application):
         self.finestra = Gtk.ApplicationWindow(application=self, title="Cruscotto PC")
         self.finestra.set_icon_name("cruscotto-pc")
         self.finestra.set_default_size(1500, 1040)
-        c = Cruscotto(self._notifica, self._riavvia)
-        self.finestra.connect("destroy", lambda *_: c.chiudi())
+        c = self.cruscotto = Cruscotto(self._notifica, self._riavvia, self.finestra.destroy)
         grafica.tasto_f11(self.finestra)
         grafica.mostra(self.finestra, c.vista)
         grafica.quando_nascosta(self.finestra, c.nascondi)
+
+    def do_shutdown(self):
+        """Qui e non alla chiusura della finestra, che GTK 4 non segnala sempre: ferma i collegamenti e salva lo storico."""
+        if self.cruscotto:
+            self.cruscotto.chiudi()
+        Gtk.Application.do_shutdown(self)
 
     def _riavvia(self):
         """Chiude la finestra; il programma riparte da capo con l'altra versione di GTK."""

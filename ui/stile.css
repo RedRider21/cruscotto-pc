@@ -75,4 +75,4 @@ dialog input[type=number]{width:80px;font:inherit;background:var(--dentro);color
 .tre b,#salute b{display:block}.tre .riquadro>b{margin-bottom:3px}.tre .riquadro>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.tre .riquadro>div span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tre .riquadro>div span:last-child,.tre .riquadro>small,#salute small{color:var(--tenue)}
 #salute>div{display:grid;grid-template-columns:104px minmax(0,1fr);gap:8px;padding:1px 0;overflow-wrap:anywhere}#salute>div>span:first-child{color:var(--tenue)}#salute .male{color:var(--male);font-weight:bold}
 #nuclei.due{display:grid;grid-template-columns:1fr 1fr;gap:0 18px;align-content:space-evenly}#nuclei.due .mis{grid-template-columns:50px minmax(0,1fr) auto}#nuclei.due .mis span:last-child{min-width:34px}
-@media (max-width:1700px){dl{gap:16px}header{gap:14px}.tre{grid-template-columns:1.25fr .6fr 1.5fr}}
+@media (max-width:1700px){dl{gap:13px}dd{font-size:16px}header{gap:12px}.comandi{gap:4px}header button{padding:6px 7px}#scelta{max-width:150px}.tre{grid-template-columns:1.25fr .6fr 1.5fr}}

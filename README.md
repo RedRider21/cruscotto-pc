@@ -18,7 +18,7 @@ Funziona tutto in locale: nessun server, nessuna porta aperta, nessun dato invia
 
 La finestra usa GTK 4, o GTK 3 sui sistemi che non lo hanno. Il pacchetto installa, dove esistono, le librerie più nuove per entrambi (WebKitGTK 6.0 e 4.1). Con entrambi installati si sceglie da **Impostazioni → Grafica della finestra**: il cruscotto si riavvia da solo.
 
-Per togliere il pacchetto: `sudo apt remove cruscotto-pc`. `F11` mette e toglie lo schermo intero.
+Per togliere il pacchetto: `sudo apt remove cruscotto-pc`. `F11` mette e toglie lo schermo intero; **✕ Chiudi**, in alto a destra, chiude il programma.
 
 ### Se non si apre
 
@@ -50,6 +50,7 @@ L'app controlla dal telefono i PC e i server Linux, via SSH e in sola lettura. I
 - **Chiave:** nasce nel portachiavi di Android e la parte segreta non può uscirne. Se si perde il telefono, togliere da `~/.ssh/authorized_keys` di ogni PC la riga che finisce con `cruscotto-pc-telefono`.
 - **Sola lettura:** è l'app a non modificare nulla. La chiave però permette di eseguire comandi con quell'utente: per i server conviene un utente apposito, senza privilegi.
 - **Blocco:** l'app si apre con impronta o PIN del telefono, e lo richiede dopo un minuto fuori dall'app. Si toglie dalle Impostazioni.
+- **Chiudere:** il pulsante **✕ Chiudi** chiude l'app; gli avvisi ad app chiusa, se attivi, continuano.
 - **Batteria:** i collegamenti dal vivo si chiudono quando l'app non è visibile.
 - **Mappa dei processi:** compare se per quel PC è attiva la casella «Processi». Si anima solo quando è sullo schermo; **Ingrandisci** la porta a tutto schermo.
 - **Non c'è ancora:** stato del telefono stesso, storico di 24 ore e 7 giorni.

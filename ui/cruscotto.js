@@ -362,6 +362,7 @@ window.impostazioni = c => {
 
 const F = $('imp').querySelector('form');
 $('bTema').onclick = () => { impostazioni({...imp, tema: imp.tema === 'scuro' ? 'chiaro' : 'scuro'}); manda('salva', imp); };
+$('bChiudi').onclick = () => manda('chiudi');
 $('bPausa').onclick = () => { fermo = !fermo; $('bPausa').textContent = fermo ? 'Riprendi' : 'Pausa'; manda('pausa', fermo); mostra(); };
 $('bImp').onclick = () => { for (const i of F.elements) if (i.name) i.type === 'checkbox' ? i.checked = imp[i.name] : i.value = imp[i.name]; for (const o of F.elements.gtk?.options || []) o.disabled = o.value > 0 && !imp.gtkPossibili.includes(Number(o.value)); if ($('notaGtk')) $('notaGtk').textContent = `In uso: GTK ${imp.gtkInUso}. Se la cambi, il cruscotto si riavvia da solo.`; $('imp').showModal(); };
 $('bAnnulla').onclick = () => $('imp').close();
